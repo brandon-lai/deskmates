@@ -20,6 +20,7 @@ colors:
   tapeInk: "oklch(0.955 0.010 90)"
   attention: "oklch(0.830 0.165 82)"
   success: "oklch(0.652 0.140 160)"
+  leaf: "oklch(0.600 0.150 145)"
   hatYellow: "oklch(0.807 0.166 81.8)"
   hatGreen: "oklch(0.652 0.140 159.8)"
   hatBlue: "oklch(0.623 0.188 259.8)"
@@ -132,7 +133,8 @@ each cubby, the plant as the record of finished work and the lamp as "someone's
 working".
 
 Mirror test: a neighbouring "AI agent monitor" would land on dark, neon and monospace, or
-on pixel art. This build is daylit vector toys on birch, with no monospace anywhere.
+on pixel art. This build is daylit vector toys on birch, with no monospace except in
+the shell commands you copy into Terminal.
 
 ## Colour posture: full palette, four roles
 
@@ -143,6 +145,9 @@ on pixel art. This build is daylit vector toys on birch, with no monospace anywh
 - **Hats**: the six hat colours from the original robots, one per agent. A hat colour
   also tints that cubby's wallpaper at 14%. Colours are assigned in order of arrival, so
   two agents never share one while there are six or fewer.
+- **Leaf** (`leaf`): the plant's green, and the fill of the one slider, which grows
+  it. It sits at hue 145, apart from `success` (160), so a plant never reads as a
+  "done" signal.
 - **Tomato** (`primary`): the one action colour on the page (Download) and the focus
   ring. It is the red hat's hue, darkened to 0.585 L so text on it passes 4.5:1.
 
@@ -247,3 +252,15 @@ No exclamation marks. Captions are verb-first and lower case, like a status line
 - sloplint gate 20 (Hallmark stamp) is hallmark's own bookkeeping and doesn't apply.
 - The Dymo tape's uppercase and tracking are object lettering on a physical label
   (gate 67 waiver).
+- Monospace appears in one place: the copyable commands in the install section
+  (`.command`). They are text you paste into Terminal, so they're set the way Terminal
+  will show them. Paths elsewhere are Dymo tape in Bricolage.
+- The landing page is light-only on purpose (see Scene). Its dark state is the hero's
+  Lights off switch, which shows the night shelf, not a page theme.
+- Fonts are self-hosted through Fontsource packages, so the page makes no third-party
+  font request.
+- The clouds show from 64rem up. Below that they'd sit behind the headline.
+- transitions-agent (83/100) flags the robots' keyframe loops for literal durations.
+  Each loop is one beat of a character's acting (a 5.2s blink, a 2.8s curl of steam,
+  a 480ms wave), so they stay literal. Every UI transition, on the page and on the
+  cubby card, uses the duration and easing tokens above.

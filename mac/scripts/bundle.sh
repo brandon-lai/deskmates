@@ -5,8 +5,8 @@
 #   ARCH=native mac/scripts/bundle.sh    this Mac's architecture only, faster
 #
 # The app is signed ad hoc. Without a Developer ID it can't be notarized, so a
-# downloaded copy needs one right-click > Open (or `xattr -dr
-# com.apple.quarantine`) the first time. See the README.
+# downloaded copy needs Open Anyway in System Settings > Privacy & Security (or
+# `xattr -dr com.apple.quarantine`) the first time. See the README.
 set -euo pipefail
 
 VERSION="${VERSION:-0.1.0}"
