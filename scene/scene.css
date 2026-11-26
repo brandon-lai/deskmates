@@ -85,6 +85,7 @@
   --dm-dur-flip: 420ms;
   --dm-dur-flip-exit: 300ms;
   --dm-dur-pop: 260ms;
+  --dm-dur-fade: 150ms;
 
   display: inline-block;
   padding: 8px 8px 6px;
@@ -237,7 +238,7 @@
   text-transform: uppercase;
   white-space: nowrap;
   transform: rotate(var(--tilt, 0deg));
-  transition: background-color var(--dm-dur-hover) linear, color var(--dm-dur-hover) linear;
+  transition: background-color var(--dm-dur-hover) var(--dm-ease-out), color var(--dm-dur-hover) var(--dm-ease-out);
 }
 .dm-cubby[data-phase="needsYou"] .dm-tape {
   background: var(--dm-attention);
@@ -359,7 +360,7 @@
   font: inherit;
   cursor: pointer;
   transition:
-    background-color var(--dm-dur-hover) linear,
+    background-color var(--dm-dur-hover) var(--dm-ease-out),
     transform var(--dm-dur-press) var(--dm-ease-out);
 }
 .dm-act {
@@ -788,6 +789,7 @@
   transition: transform 320ms var(--dm-ease-toy);
 }
 .dm-gaze {
+  transform-origin: center;
   transition: transform 240ms var(--dm-ease-out);
 }
 .dm-head {
@@ -802,11 +804,19 @@
   transform-origin: 50% 0;
 }
 
-/* eyes on the monitor while working, up while thinking */
+/* Eyes and head turned to the monitor while working, up while thinking. The
+   turn has to read at shelf size, or "needs you" (facing out) has nothing to
+   contrast with. 3.2 is as far as the right eye goes before the face edge, and
+   0.6 down keeps it clear of the cheek. */
 .dm-cubby[data-kind="typing"] .dm-me .dm-gaze,
 .dm-cubby[data-kind="reading"] .dm-me .dm-gaze,
 .dm-cubby[data-kind="running"] .dm-me .dm-gaze {
-  transform: translate(1.7px, 0.9px);
+  transform: translate(3.2px, 0.6px);
+}
+.dm-cubby[data-kind="typing"] .dm-me .dm-head,
+.dm-cubby[data-kind="reading"] .dm-me .dm-head,
+.dm-cubby[data-kind="running"] .dm-me .dm-head {
+  transform: rotate(4deg);
 }
 .dm-cubby[data-kind="thinking"] .dm-me .dm-gaze,
 .dm-cubby[data-kind="delegating"] .dm-me .dm-gaze {
@@ -830,6 +840,9 @@
 /* needs you: stand up, look out of the screen, wave */
 .dm-cubby[data-phase="needsYou"] .dm-me .dm-body {
   transform: translateY(-6px);
+}
+.dm-cubby[data-phase="needsYou"] .dm-me .dm-gaze {
+  transform: scale(1.15);
 }
 .dm-cubby[data-phase="needsYou"] .dm-me .dm-arm-l {
   transform: rotate(150deg);
@@ -1029,10 +1042,10 @@
   }
   .dm-back {
     opacity: 0;
-    transition: opacity 150ms linear;
+    transition: opacity var(--dm-dur-fade) var(--dm-ease-out);
   }
   .dm-front {
-    transition: opacity 150ms linear;
+    transition: opacity var(--dm-dur-fade) var(--dm-ease-out);
   }
   .dm-cubby[data-flipped="true"] .dm-back {
     opacity: 1;

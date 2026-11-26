@@ -17,7 +17,13 @@ export interface Shelf {
   readonly element: HTMLElement;
 }
 
-const DEFAULTS: ShelfOptions = { theme: "day", showFileNames: true, paused: false, maxCubbies: 6 };
+const DEFAULTS: ShelfOptions = {
+  theme: "day",
+  showFileNames: true,
+  paused: false,
+  maxCubbies: 6,
+  emptyCaption: "Start Claude Code, Codex or Copilot CLI",
+};
 const AUTO_FLIP_BACK_MS = 12_000;
 
 export function formatSpan(ms: number): string {
@@ -108,8 +114,9 @@ export function createShelf(mount: HTMLElement, host: ShelfHost): Shelf {
   const empty = document.createElement("div");
   empty.className = "dm-cubby dm-empty";
   empty.dataset.phase = "asleep";
-  empty.innerHTML = `<div class="dm-card"><div class="dm-front"><span class="dm-recess">${roomSvg()}</span><span class="dm-tape">Empty desk</span><span class="dm-caption">Start Claude Code, Codex or Copilot CLI</span></div></div>`;
+  empty.innerHTML = `<div class="dm-card"><div class="dm-front"><span class="dm-recess">${roomSvg()}</span><span class="dm-tape">Empty desk</span><span class="dm-caption"></span></div></div>`;
   empty.querySelector<SVGGElement>(".dm-plant")!.innerHTML = plantSvg(0, -1);
+  const emptyCaption = empty.querySelector<HTMLElement>(".dm-caption")!;
 
   function hatFor(a: AgentView): number {
     if (typeof a.hat === "number") return a.hat % HATS.length;
@@ -225,8 +232,26 @@ export function createShelf(mount: HTMLElement, host: ShelfHost): Shelf {
     if (r.dataset.flipped === "true") refreshBack(c);
   }
 
+  /**
+   * Which agents get a cubby when there are more agents than cubbies. A robot
+   * that needs you is never hidden behind the "+N" tile; after those, robots
+   * already on the shelf keep their seats so nobody swaps in and out as states
+   * change, then the rest fill in by order of arrival.
+   */
+  function pickVisible(max: number): AgentView[] {
+    if (agents.length <= max) return agents;
+    const keep = new Set<string>();
+    const fill = (list: AgentView[]) => {
+      for (const a of list) if (keep.size < max) keep.add(a.id);
+    };
+    fill(agents.filter((a) => a.phase === "needsYou"));
+    fill(agents.filter((a) => cubbies.has(a.id)));
+    fill(agents);
+    return agents.filter((a) => keep.has(a.id));
+  }
+
   function render() {
-    const visible = agents.slice(0, Math.max(1, options.maxCubbies));
+    const visible = pickVisible(Math.max(1, options.maxCubbies));
     const hidden = agents.length - visible.length;
     const ids = new Set(visible.map((a) => a.id));
     for (const [id, c] of cubbies) {
@@ -247,7 +272,10 @@ export function createShelf(mount: HTMLElement, host: ShelfHost): Shelf {
       update(c, a);
       order.push(c.root);
     }
-    if (!visible.length) order.push(empty);
+    if (!visible.length) {
+      emptyCaption.textContent = options.emptyCaption;
+      order.push(empty);
+    }
     if (hidden > 0) {
       more.textContent = `+${hidden}`;
       more.setAttribute("aria-label", `${hidden} more ${hidden === 1 ? "agent" : "agents"} not shown`);

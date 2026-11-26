@@ -129,7 +129,11 @@ export interface Demo {
  * Plays the scripts. The first agents start part-way through their scripts so
  * the shelf opens with a mix of states rather than everyone typing.
  */
-export function createDemo(onChange: (agents: AgentView[]) => void, initial = 3, prefix = "demo"): Demo {
+export function createDemo(
+  onChange: (agents: AgentView[]) => void,
+  initial: number | readonly number[] = 3,
+  prefix = "demo"
+): Demo {
   const live: Live[] = [];
   let running = false;
   const startAt = [0, 0, 3, 0, 0, 0];
@@ -176,7 +180,8 @@ export function createDemo(onChange: (agents: AgentView[]) => void, initial = 3,
     if (running) schedule(l);
   }
 
-  for (let i = 0; i < Math.min(initial, SCRIPTS.length); i++) spawn(i);
+  const cast = typeof initial === "number" ? SCRIPTS.map((_, i) => i).slice(0, initial) : initial;
+  for (const i of cast) if (i < SCRIPTS.length) spawn(i);
 
   return {
     start() {

@@ -40,6 +40,8 @@ export interface ShelfOptions {
   showFileNames: boolean;
   paused: boolean;
   maxCubbies: number;
+  /** The line under the "Empty desk" tape when there are no agents. */
+  emptyCaption: string;
 }
 
 export type ShelfAction = { type: "open" | "hide"; id: string };
