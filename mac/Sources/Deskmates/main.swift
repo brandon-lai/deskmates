@@ -1,5 +1,5 @@
+import AppKit
 import DeskmatesCore
-import Foundation
 
 @MainActor
 func dump() {
@@ -17,8 +17,19 @@ if args.count == 4, args[1] == "--replay", let p = Provider(rawValue: args[2]) {
     replay(p, args[3])
     exit(0)
 }
-
-if CommandLine.arguments.contains("--dump") {
+if args.count == 4, args[1] == "--render-icon" {
+    renderIconSet(svg: args[2], out: args[3])
+    exit(0)
+}
+if args.contains("--dump") {
     MainActor.assumeIsolated { dump() }
     exit(0)
+}
+
+MainActor.assumeIsolated {
+    let app = NSApplication.shared
+    let delegate = AppDelegate()
+    app.delegate = delegate
+    app.setActivationPolicy(.accessory)
+    app.run()
 }

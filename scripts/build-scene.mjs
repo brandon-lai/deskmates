@@ -35,7 +35,7 @@ await writeFile(join(out, "fonts.css"), css);
 await writeFile(
   join(out, "host.css"),
   `html,body{margin:0;background:transparent;overflow:hidden;color-scheme:light}
-#stage{display:inline-block;padding:16px 26px 44px}
+#stage{display:inline-block;width:max-content;padding:16px 26px 44px}
 `,
 );
 
