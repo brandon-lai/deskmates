@@ -1,129 +1,522 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@import "@fontsource-variable/bricolage-grotesque/standard.css";
+@import "@fontsource-variable/figtree/wght.css";
 
-@custom-variant dark (&:is(.dark *));
+/* The page is daylight only: it's a sunny desktop, and the hero's
+   "Lights off" switch is where night lives (DESIGN.md, Scene). */
 
 @theme inline {
-    --font-heading: var(--font-sans);
-    --font-sans: var(--font-sans);
-    --color-sidebar-ring: var(--sidebar-ring);
-    --color-sidebar-border: var(--sidebar-border);
-    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-    --color-sidebar-accent: var(--sidebar-accent);
-    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-    --color-sidebar-primary: var(--sidebar-primary);
-    --color-sidebar-foreground: var(--sidebar-foreground);
-    --color-sidebar: var(--sidebar);
-    --color-chart-5: var(--chart-5);
-    --color-chart-4: var(--chart-4);
-    --color-chart-3: var(--chart-3);
-    --color-chart-2: var(--chart-2);
-    --color-chart-1: var(--chart-1);
-    --color-ring: var(--ring);
-    --color-input: var(--input);
-    --color-border: var(--border);
-    --color-destructive: var(--destructive);
-    --color-accent-foreground: var(--accent-foreground);
-    --color-accent: var(--accent);
-    --color-muted-foreground: var(--muted-foreground);
-    --color-muted: var(--muted);
-    --color-secondary-foreground: var(--secondary-foreground);
-    --color-secondary: var(--secondary);
-    --color-primary-foreground: var(--primary-foreground);
-    --color-primary: var(--primary);
-    --color-popover-foreground: var(--popover-foreground);
-    --color-popover: var(--popover);
-    --color-card-foreground: var(--card-foreground);
-    --color-card: var(--card);
-    --color-foreground: var(--foreground);
-    --color-background: var(--background);
-    --radius-sm: calc(var(--radius) * 0.6);
-    --radius-md: calc(var(--radius) * 0.8);
-    --radius-lg: var(--radius);
-    --radius-xl: calc(var(--radius) * 1.4);
-    --radius-2xl: calc(var(--radius) * 1.8);
-    --radius-3xl: calc(var(--radius) * 2.2);
-    --radius-4xl: calc(var(--radius) * 2.6);
+  --font-heading: var(--font-display);
+  --font-sans: var(--font-body);
+  --font-mono: var(--font-code);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --color-tape: var(--tape);
+  --color-tape-ink: var(--tape-ink);
+  --color-leaf: var(--leaf);
+  --color-birch: var(--birch);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+  --ease-out: var(--ease-out);
+  --ease-settle: var(--ease-settle);
 }
 
 :root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --radius: 0.625rem;
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.205 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
-}
+  color-scheme: light;
 
-.dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
+  --font-display: "Bricolage Grotesque Variable", ui-rounded, system-ui, sans-serif;
+  --font-body: "Figtree Variable", system-ui, sans-serif;
+  --font-code: ui-monospace, "SF Mono", Menlo, monospace;
+
+  --background: oklch(0.975 0.007 235);
+  --foreground: oklch(0.215 0.022 262);
+  --card: oklch(0.99 0.004 235);
+  --card-foreground: oklch(0.215 0.022 262);
+  --card-hover: oklch(0.955 0.01 235);
+  --popover: oklch(0.99 0.004 235);
+  --popover-foreground: oklch(0.215 0.022 262);
+  --primary: oklch(0.585 0.205 25);
+  --primary-hover: oklch(0.54 0.2 25);
+  --primary-edge: oklch(0.47 0.17 25);
+  --primary-hi: oklch(0.74 0.13 25 / 0.7);
+  --primary-foreground: oklch(0.985 0.006 25);
+  --secondary: oklch(0.945 0.012 235);
+  --secondary-foreground: oklch(0.215 0.022 262);
+  --muted: oklch(0.945 0.012 235);
+  --muted-foreground: oklch(0.45 0.022 258);
+  --accent: oklch(0.925 0.016 235);
+  --accent-foreground: oklch(0.215 0.022 262);
+  --destructive: oklch(0.55 0.2 27);
+  --border: oklch(0.86 0.014 240);
+  --input: oklch(0.86 0.014 240);
+  --ring: oklch(0.585 0.205 25);
+  --radius: 0.875rem;
+
+  --sky: oklch(0.8 0.075 232);
+  --sky-deep: oklch(0.7 0.09 236);
+  --sky-horizon: oklch(0.9 0.04 225);
+  --cloud: oklch(0.985 0.008 230);
+  --on-sky: oklch(0.215 0.022 262);
+  --on-sky-muted: oklch(0.29 0.04 250);
+  --night: oklch(0.19 0.025 262);
+  --night-low: oklch(0.27 0.045 268);
+  --star: oklch(0.94 0.04 95);
+  --on-night: oklch(0.955 0.01 90);
+  --on-night-muted: oklch(0.82 0.02 250);
+  --tape: oklch(0.255 0.024 262);
+  --tape-ink: oklch(0.955 0.01 90);
+  --birch: oklch(0.875 0.045 78);
+  --birch-edge: oklch(0.78 0.06 68);
+  --leaf: oklch(0.6 0.15 145);
+  --leaf-deep: oklch(0.48 0.12 145);
+  --well: oklch(0.945 0.012 235);
+  --code-ink: oklch(0.3 0.03 262);
+
+  --shadow-quiet: 0 1px 2px oklch(0.2 0.02 240 / 0.08);
+  --shadow-float: 0 18px 40px oklch(0.25 0.05 240 / 0.22), 0 4px 10px oklch(0.25 0.05 240 / 0.12);
+  --edge-quiet: oklch(0.3 0.03 245 / 0.14);
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-settle: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-press: 140ms;
+  --dur-hover: 120ms;
+  --dur-lights: 420ms;
+
+  --space-section: 96px;
+  --radius-stage: 28px;
+  --radius-well: 20px;
+  --radius-tape: 4px;
+
+  --stage-hover: oklch(0.985 0.008 230 / 0.35);
+  --stage-hover-night: oklch(0.955 0.01 90 / 0.12);
+  --tape-shadow: 0 1px 0 oklch(0.2 0.02 262 / 0.35), inset 0 1px 0 oklch(1 0 0 / 0.08);
+  --shadow-track: inset 0 1px 2px oklch(0.35 0.06 55 / 0.3);
+  --menubar: oklch(0.975 0.007 235 / 0.72);
+  --window-dot: oklch(0.86 0.014 240);
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
-    }
+    @apply border-border;
+  }
+  html,
   body {
-    @apply bg-background text-foreground;
-    }
+    overflow-x: clip;
+  }
   html {
-    @apply font-sans;
+    font-family: var(--font-body);
+    font-synthesis: none;
+    -webkit-font-smoothing: antialiased;
+    scrollbar-color: var(--birch-edge) var(--background);
+    accent-color: var(--primary);
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-size: 18px;
+    line-height: 1.55;
+    caret-color: var(--primary);
+  }
+  ::selection {
+    background: var(--tape);
+    color: var(--tape-ink);
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  a {
+    text-underline-offset: 0.2em;
+    text-decoration-thickness: 0.08em;
+  }
+  code,
+  kbd,
+  pre {
+    font-family: var(--font-code);
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* The hero is a desktop wallpaper: sky by day, a dark room with stars when
+     the lights are off. The shelf sits on it like it would on your desktop. */
+  .stage {
+    --stage-ink: var(--on-sky);
+    --stage-ink-muted: var(--on-sky-muted);
+    --stage-hover-fill: var(--stage-hover);
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    border-radius: var(--radius-stage);
+    padding: 20px 20px 24px;
+    background: linear-gradient(to bottom, var(--sky-deep), var(--sky) 55%, var(--sky-horizon));
+    color: var(--stage-ink);
+    transition: color var(--dur-lights) var(--ease-out);
+  }
+  .stage[data-night] {
+    --stage-ink: var(--on-night);
+    --stage-ink-muted: var(--on-night-muted);
+    --stage-hover-fill: var(--stage-hover-night);
+  }
+  .stage-clouds,
+  .stage-night,
+  .stage-stars {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .stage-clouds {
+    display: none;
+    fill: var(--cloud);
+  }
+  .stage-night {
+    background: linear-gradient(to bottom, var(--night), var(--night-low));
+    opacity: 0;
+    transition: opacity var(--dur-lights) var(--ease-out);
+  }
+  .stage[data-night] .stage-night {
+    opacity: 1;
+  }
+  .stage-stars {
+    fill: var(--star);
+  }
+  .wordmark {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 44px;
+    color: inherit;
+    font-family: var(--font-display);
+    font-size: 1.5rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    text-decoration: none;
+    border-radius: var(--radius-md);
+  }
+  .hero-title {
+    font-size: clamp(2.75rem, 7vw, 4.75rem);
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.03em;
+  }
+  .hero-lede {
+    margin-top: 20px;
+    max-width: 34rem;
+    font-size: clamp(1.1875rem, 2.4vw, 1.5rem);
+    line-height: 1.4;
+    color: var(--stage-ink-muted);
+    transition: color var(--dur-lights) var(--ease-out);
+  }
+  .hero-meta {
+    margin-top: 16px;
+    font-size: 0.9375rem;
+    color: var(--stage-ink-muted);
+    transition: color var(--dur-lights) var(--ease-out);
+  }
+
+  .page {
+    width: 100%;
+    max-width: 76rem;
+    margin-inline: auto;
+    padding-inline: 20px;
+  }
+  .section {
+    padding-block: 64px;
+  }
+  .section + .section {
+    border-top: 1px solid var(--border);
+  }
+  .section-head {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    max-width: 38rem;
+  }
+  .section-head h2 {
+    font-size: clamp(2rem, 4.4vw, 2.5rem);
+    font-weight: 800;
+    line-height: 1.08;
+    letter-spacing: -0.025em;
+  }
+  .section-head p {
+    color: var(--muted-foreground);
+  }
+  .section-head h2 + p {
+    color: var(--foreground);
+  }
+  .section > .section-head + * {
+    margin-top: 48px;
+  }
+  .split {
+    display: grid;
+    gap: 40px;
+  }
+  .split > .section-head + * {
+    margin-top: 0;
+  }
+
+  /* Heading, then the cubby, then its controls; on wide screens the cubby
+     moves beside both. */
+  .picker {
+    display: grid;
+    gap: 40px;
+  }
+  /* A patch of wallpaper for the single cubby in the state picker. */
+  .well {
+    padding: 36px 28px;
+    border-radius: var(--radius-well);
+    background: linear-gradient(to bottom, var(--sky), var(--sky-horizon));
+  }
+  .state-says {
+    min-height: calc(2 * 1.55em);
+    color: var(--muted-foreground);
+  }
+
+  /* Dymo embossed tape, the shelf's own label material. */
+  .tape {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: var(--radius-tape);
+    background: var(--tape);
+    color: var(--tape-ink);
+    box-shadow: var(--tape-shadow);
+    font-family: var(--font-display);
+    font-size: 1.0625rem;
+    font-weight: 700;
+    font-variation-settings: "wdth" 75;
+    letter-spacing: 0.03em;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+  .logs > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 24px;
+    padding-block: 20px;
+    border-bottom: 1px solid var(--border);
+  }
+  .logs > div:first-child {
+    padding-top: 0;
+  }
+  .logs dt {
+    font-weight: 700;
+  }
+  .logs dd {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .habits {
+    display: grid;
+    gap: 32px 48px;
+  }
+  .habits dt,
+  .steps h3,
+  .split h3 {
+    font-family: var(--font-display);
+    font-size: 1.375rem;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+  .habits dd {
+    margin-top: 8px;
+    color: var(--muted-foreground);
+  }
+
+  .steps {
+    display: grid;
+    gap: 32px;
+    counter-reset: step;
+    list-style: none;
+  }
+  .steps li {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+    column-gap: 16px;
+    counter-increment: step;
+  }
+  .steps li::before {
+    content: counter(step);
+    grid-row: span 3;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 9999px;
+    background: var(--birch);
+    box-shadow: inset 0 -2px 0 var(--birch-edge);
+    font-family: var(--font-display);
+    font-size: 1.125rem;
+    font-weight: 800;
+  }
+  .steps p {
+    margin-top: 8px;
+    color: var(--muted-foreground);
+  }
+  .command {
+    min-width: 0;
+    max-width: 100%;
+    margin-top: 12px;
+    padding: 16px 20px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    border-radius: var(--radius-lg);
+    background: var(--well);
+    color: var(--code-ink);
+    font-size: 0.9375rem;
+    line-height: 1.6;
+  }
+  /* Long commands scroll sideways on phones, so the block takes focus and
+     arrow keys can reach the end of the line. */
+  .command:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  .footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding-block: 32px 40px;
+    border-top: 1px solid var(--border);
+    font-size: 1rem;
+    color: var(--muted-foreground);
+  }
+  .footer p a {
+    color: var(--foreground);
+  }
+
+  /* A corner of a Mac desktop, drawn in the page's world. The shelf sits on the
+     wallpaper and the window overlaps its top edge, because that's where the
+     app lives: on the desktop, under your windows. */
+  .desk-corner {
+    position: relative;
+    aspect-ratio: 16 / 10;
+    margin-top: 32px;
+    overflow: hidden;
+    border-radius: var(--radius-well);
+    background: linear-gradient(to bottom, var(--sky-deep), var(--sky) 55%, var(--sky-horizon));
+    color: var(--foreground);
+  }
+  .desk-corner-bar {
+    position: absolute;
+    inset: 0 0 auto;
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    height: 24px;
+    padding-inline: 12px;
+    background: var(--menubar);
+  }
+  .desk-corner-window {
+    position: absolute;
+    top: 16%;
+    left: 5%;
+    display: flex;
+    gap: 4px;
+    width: 58%;
+    height: 24%;
+    padding: 8px;
+    border-radius: var(--radius-md);
+    background: var(--card);
+    box-shadow: var(--shadow-float);
+  }
+  .desk-corner-window span {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--window-dot);
+  }
+  .desk-corner-shelf {
+    position: absolute;
+    right: 4%;
+    bottom: 5%;
+    width: 58%;
+  }
+
+  @media (min-width: 40rem) {
+    .stage {
+      padding: 28px 32px 32px;
     }
+    .page {
+      padding-inline: 32px;
+    }
+    .habits {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 64rem) {
+    .stage {
+      padding: 32px 48px 40px;
+    }
+    .section {
+      padding-block: var(--space-section);
+    }
+    .split {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+      gap: 64px;
+    }
+    .picker {
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas: "head well" "controls well";
+      align-items: start;
+      column-gap: 64px;
+    }
+    .picker > .section-head {
+      grid-area: head;
+    }
+    .picker-well {
+      grid-area: well;
+      align-self: center;
+    }
+    .picker-controls {
+      grid-area: controls;
+    }
+    .well {
+      width: 26rem;
+    }
+    /* Only wide stages have sky to spare beside the headline. */
+    .stage-clouds {
+      display: block;
+    }
+  }
 }

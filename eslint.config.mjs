@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // The Swift app and its build output; mac/Scene is a generated bundle.
+    "mac/**",
   ]),
 ]);
 
