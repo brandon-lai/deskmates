@@ -99,9 +99,14 @@ export function DesktopCorner() {
         </div>
       </div>
       <div className="desk-corner-window" aria-hidden="true">
-        <span />
-        <span />
-        <span />
+        <div className="desk-corner-dots">
+          <span />
+          <span />
+          <span />
+        </div>
+        <i />
+        <i />
+        <i />
       </div>
     </div>
   )

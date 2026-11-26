@@ -452,19 +452,42 @@
     top: 16%;
     left: 5%;
     display: flex;
-    gap: 4px;
+    flex-direction: column;
+    gap: 6px;
     width: 58%;
     height: 24%;
-    padding: 8px;
+    padding: 8px 10px;
+    overflow: hidden;
     border-radius: var(--radius-md);
     background: var(--card);
     box-shadow: var(--shadow-float);
   }
-  .desk-corner-window span {
+  .desk-corner-dots {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 4px;
+  }
+  .desk-corner-dots span {
     width: 8px;
     height: 8px;
     border-radius: 50%;
     background: var(--window-dot);
+  }
+  /* Faint lines of text, so the window reads as a document someone is working
+     in rather than an empty box. */
+  .desk-corner-window i {
+    flex: none;
+    width: 72%;
+    height: 5px;
+    border-radius: 999px;
+    background: var(--window-dot);
+    opacity: 0.7;
+  }
+  .desk-corner-window i:nth-of-type(2) {
+    width: 56%;
+  }
+  .desk-corner-window i:nth-of-type(3) {
+    width: 64%;
   }
   .desk-corner-shelf {
     position: absolute;
