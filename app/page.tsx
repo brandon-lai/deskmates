@@ -20,7 +20,7 @@ const HABITS = [
   {
     term: "Click a robot",
     detail:
-      "Its cubby flips over like a blind box: the project, what it's doing, how long it's been at it and how many tasks it has finished. Open shows the folder in Finder.",
+      "Its card opens: what you asked, its plan with the step it's on, what it's thinking and its last few steps, under a one-line summary of what it's doing now. Press Escape or click away to close it.",
   },
   {
     term: "Right-click the shelf",
@@ -66,6 +66,12 @@ export default function Home() {
                 running and turns the newest lines into a pose. It adds no
                 hooks, changes no settings and never touches the network.
                 Nothing leaves your Mac.
+              </p>
+              <p>
+                On macOS 26 with Apple Intelligence turned on, each card&rsquo;s
+                summary is written by Apple&rsquo;s on-device model, so that
+                stays on your Mac too. Without it, the summary is put together
+                from the log.
               </p>
             </div>
             <dl className="logs">

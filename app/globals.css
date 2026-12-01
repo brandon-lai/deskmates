@@ -115,6 +115,7 @@
   --tape-shadow: 0 1px 0 oklch(0.2 0.02 262 / 0.35), inset 0 1px 0 oklch(1 0 0 / 0.08);
   --shadow-track: inset 0 1px 2px oklch(0.35 0.06 55 / 0.3);
   --menubar: oklch(0.975 0.007 235 / 0.72);
+  --scrim: oklch(0.25 0.05 240 / 0.22);
   --window-dot: oklch(0.86 0.014 240);
 }
 
@@ -241,11 +242,56 @@
     color: var(--stage-ink-muted);
     transition: color var(--dur-lights) var(--ease-out);
   }
-  .hero-meta {
+  .hero-meta,
+  .hero-hint {
     margin-top: 16px;
     font-size: 0.9375rem;
     color: var(--stage-ink-muted);
     transition: color var(--dur-lights) var(--ease-out);
+  }
+  .hero-hint {
+    margin-top: 0;
+  }
+
+  /* A robot's card in a dialog: the scene's own card, sized to the viewport. */
+  .agent-card {
+    max-height: min(46rem, calc(100dvh - 2rem));
+    display: flex;
+  }
+  .agent-card-mount {
+    display: flex;
+    width: 100%;
+    max-height: inherit;
+  }
+  .agent-card .dm-note {
+    max-height: inherit;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .agent-card {
+      transition:
+        opacity 300ms var(--ease-out),
+        translate 300ms var(--ease-out),
+        filter 300ms var(--ease-out);
+    }
+    .agent-card[data-starting-style] {
+      opacity: 0;
+      translate: 0 12px;
+      filter: blur(4px);
+    }
+    .agent-card[data-ending-style] {
+      opacity: 0;
+      translate: 0 -12px;
+      filter: blur(4px);
+      transition-duration: 150ms;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .agent-card {
+      transition: opacity 150ms var(--ease-out);
+    }
+    .agent-card:is([data-starting-style], [data-ending-style]) {
+      opacity: 0;
+    }
   }
 
   .page {

@@ -3,7 +3,7 @@
 import { useEffectEvent, useLayoutEffect, useRef, useState } from "react"
 
 import { createShelf, type Shelf } from "@/scene/shelf"
-import type { AgentView, ShelfAction, ShelfOptions } from "@/scene/types"
+import type { AgentView, ShelfOptions } from "@/scene/types"
 
 // Natural shelf geometry from scene.css, measured in Chrome: an 8px frame plus
 // 144px per cubby (136 wide, 8 gap). The "+N" tile adds 46px.
@@ -61,8 +61,16 @@ class FittedShelf {
     this.shelf?.setOptions(options)
   }
 
-  closeCards() {
-    this.shelf?.closeCards()
+  setSelected(id: string | null) {
+    this.shelf?.setSelected(id)
+  }
+
+  buttonFor(id: string) {
+    return this.shelf?.buttonFor(id) ?? null
+  }
+
+  hatOf(id: string) {
+    return this.shelf?.hatOf(id) ?? 0
   }
 
   layout() {
@@ -92,20 +100,19 @@ export function useFittedShelf({
   label,
   min,
   max,
-  onAction,
+  onSelect,
 }: {
   label: string
   min: number
   max: number
-  onAction?: (action: ShelfAction) => void
+  /** A robot was clicked. */
+  onSelect?: (id: string) => void
 }) {
   const frameRef = useRef<HTMLDivElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
   const mountRef = useRef<HTMLDivElement>(null)
   const [fitted] = useState(() => new FittedShelf(min, max))
-  const handleAction = useEffectEvent((action: ShelfAction) =>
-    onAction?.(action)
-  )
+  const handleSelect = useEffectEvent((id: string) => onSelect?.(id))
 
   // Measured before paint so the reserved box never shows at the wrong size.
   useLayoutEffect(() => {
@@ -116,7 +123,7 @@ export function useFittedShelf({
     const shelf = createShelf(mount, {
       host: "web",
       label,
-      onAction: (a) => handleAction(a),
+      onSelect: (id) => handleSelect(id),
     })
     fitted.attach(shelf, frame, box, mount)
     const ro = new ResizeObserver(() => fitted.layout())

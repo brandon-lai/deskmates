@@ -6,6 +6,8 @@ import Link from "next/link"
 import { Download, Moon, Plus, Sun } from "lucide-react"
 
 import { createDemo, type Demo } from "@/scene/demo"
+import type { AgentDetail, AgentView } from "@/scene/types"
+import { AgentCardDialog } from "@/components/agent-card-dialog"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { GitHubMark } from "@/components/github-mark"
 import { cn } from "@/lib/utils"
@@ -26,23 +28,49 @@ function openingCast(): number | number[] {
 
 export function Hero() {
   const [night, setNight] = useState(false)
-  const [count, setCount] = useState(3)
+  // What the demo last showed, with each robot's card, for the open card.
+  const [snap, setSnap] = useState<{
+    agents: AgentView[]
+    details: Map<string, AgentDetail | null>
+  }>({ agents: [], details: new Map() })
+  const agents = snap.agents
+  const [openId, setOpenId] = useState<string | null>(null)
+  const count = agents.length || 3
   const stageRef = useRef<HTMLElement>(null)
   const demoRef = useRef<Demo | null>(null)
   const { frameRef, boxRef, mountRef, shelf } = useFittedShelf({
     label: "Demo shelf",
     min: 0.8,
     max: 1.5,
-    onAction: (a) => {
-      if (a.type === "hide") demoRef.current?.remove(a.id)
-    },
+    onSelect: (id) => setOpenId((current) => (current === id ? null : id)),
   })
+  // Focus goes back to this robot after the dialog has closed, by which time
+  // openId is already null.
+  const lastOpenRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (openId) lastOpenRef.current = openId
+  }, [openId])
+  const openAgent = openId ? agents.find((a) => a.id === openId) : undefined
+  const card = openAgent
+    ? {
+        agent: openAgent,
+        detail: snap.details.get(openAgent.id) ?? null,
+        hat: shelf.hatOf(openAgent.id),
+      }
+    : null
 
   useEffect(() => {
-    const demo = createDemo(
-      (agents) => {
-        shelf.setAgents(agents)
-        setCount(agents.length)
+    shelf.setSelected(card ? card.agent.id : null)
+  }, [shelf, card?.agent.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const demo: Demo = createDemo(
+      (list) => {
+        shelf.setAgents(list)
+        setSnap({
+          agents: list,
+          details: new Map(list.map((a) => [a.id, demo.detail(a.id)])),
+        })
       },
       openingCast(),
       "hero"
@@ -159,7 +187,22 @@ export function Hero() {
             {count >= MAX_AGENTS ? "The shelf is full" : "Add a deskmate"}
           </Button>
         </div>
+        <p className="hero-hint">
+          Click a deskmate to see what it&rsquo;s working on.
+        </p>
       </div>
+      <AgentCardDialog
+        card={card}
+        theme={night ? "night" : "day"}
+        returnFocus={() =>
+          lastOpenRef.current ? shelf.buttonFor(lastOpenRef.current) : null
+        }
+        onClose={() => setOpenId(null)}
+        onHide={(id) => {
+          setOpenId(null)
+          demoRef.current?.remove(id)
+        }}
+      />
     </section>
   )
 }
