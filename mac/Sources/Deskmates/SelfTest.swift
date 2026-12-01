@@ -4,19 +4,22 @@ import WebKit
 /// `DESKMATES_SELFTEST=<report.json> Deskmates` drives the real panel with
 /// synthesized mouse events (sent to the window, never posted to the screen),
 /// checks what the page did, writes a report and quits. It covers the native
-/// event path: first click, click versus drag, closing a card, and Hide.
+/// event path: first click, click versus drag, opening and closing a robot's
+/// card (second click, Escape, clicking away) and Hide on the card.
 ///
 /// WebKit stops rendering a covered window, and the shelf usually sits under a
 /// terminal, so transitions are switched off unless DESKMATES_SELFTEST_SETTLE=0.
 @MainActor
 final class SelfTest {
     private let shelf: ShelfController
+    private let note: NoteController
     private let out: URL
     private var results: [String: Any] = [:]
     private var pressOrigin = NSPoint.zero
 
-    init(shelf: ShelfController, out: String) {
+    init(shelf: ShelfController, note: NoteController, out: String) {
         self.shelf = shelf
+        self.note = note
         self.out = URL(fileURLWithPath: out)
     }
 
@@ -39,6 +42,21 @@ final class SelfTest {
         results["canBecomeKey"] = panel.canBecomeKey
         results["framesBefore"] = await frames()
 
+        // DESKMATES_SELFTEST_PICK=<n> opens the nth robot's card (a demo one, say).
+        let pick = Int(ProcessInfo.processInfo.environment["DESKMATES_SELFTEST_PICK"] ?? "") ?? 0
+        if pick > 0 {
+            if let p = await center(".dm-cubby:nth-child(\(pick + 1)) .dm-front") {
+                click(p)
+                try? await Task.sleep(for: .milliseconds(1500))
+                results["pickedCard"] = await cardJS("document.querySelector('.dm-n-tape').textContent + ' | ' + document.querySelector('.dm-n-summary').textContent")
+                if let dir = ProcessInfo.processInfo.environment["DESKMATES_SELFTEST_SHOTS"] {
+                    await snapshot(note.web, to: "\(dir)/card-pick.png")
+                }
+                click(p)
+                try? await Task.sleep(for: .milliseconds(700))
+            }
+        }
+
         guard let c = await center(".dm-cubby .dm-front") else { return finish("no cubby") }
         results["cubbiesBefore"] = await js("document.querySelectorAll('.dm-cubby').length")
 
@@ -49,31 +67,66 @@ final class SelfTest {
         mouse(.leftMouseUp, NSPoint(x: c.x + 60, y: c.y))
         try? await Task.sleep(for: .milliseconds(500))
         results["dragMovedBy"] = panel.frame.origin.x - start.x
-        results["flippedAfterDrag"] = await flipped()
+        results["cardAfterDrag"] = note.isOpen
         results["framesAfterDrag"] = await frames()
 
-        // A plain click flips it and moves focus to the back.
+        // A plain click opens the robot's card, focused, beside its cubby.
         guard let c2 = await center(".dm-cubby .dm-front") else { return finish("lost cubby") }
+        let clicked = await js("document.querySelector('.dm-cubby .dm-tape').textContent") as? String
         click(c2)
-        try? await Task.sleep(for: .milliseconds(900))
-        results["flippedAfterClick"] = await flipped()
-        results["focusAfterClick"] = await js("document.activeElement?.className ?? ''")
-
-        // A click on the empty margin closes it again.
-        click(NSPoint(x: 4, y: panel.frame.height - 4))
-        try? await Task.sleep(for: .milliseconds(900))
-        results["flippedAfterOutside"] = await flipped()
-
-        // Flip, then press Hide on the back: the native side drops the agent.
-        click(c2)
-        try? await Task.sleep(for: .milliseconds(900))
-        if let hide = await center(".dm-cubby[data-flipped='true'] [data-act='hide']") {
-            click(hide)
-            try? await Task.sleep(for: .milliseconds(900))
-            results["cubbiesAfterHide"] = await js("document.querySelectorAll('.dm-cubby').length")
-        } else {
-            results["cubbiesAfterHide"] = "no hide button"
+        try? await Task.sleep(for: .milliseconds(1500))
+        results["cardAfterClick"] = note.isOpen
+        results["cardVisible"] = note.panel.isVisible
+        results["cardKey"] = note.panel.isKeyWindow
+        // Beside the robot, never over it: the card clears the cubby above or below.
+        let cubbyRect = await selectedCubby()
+        results["cardClearsCubby"] = cubbyRect.map { !note.panel.frame.intersects($0) } ?? "no selection"
+        results["cardFrame"] = NSStringFromRect(note.panel.frame)
+        results["cardFocus"] = await cardJS("document.activeElement?.className ?? ''")
+        results["cardProject"] = await cardJS("document.querySelector('.dm-n-tape').textContent")
+        results["cardMatchesRobot"] = (await cardJS("document.querySelector('.dm-n-tape').textContent") as? String) == clicked
+        results["cardSummary"] = await cardJS("document.querySelector('.dm-n-summary').textContent")
+        results["cardSections"] = await cardJS("[...document.querySelectorAll('.dm-n-body > section:not([hidden]) h3')].map(h => h.textContent.trim())")
+        if let dir = ProcessInfo.processInfo.environment["DESKMATES_SELFTEST_SHOTS"] {
+            await snapshot(note.web, to: "\(dir)/card.png")
+            await snapshot(shelf.web, to: "\(dir)/shelf.png")
         }
+        // The on-device model's summary replaces the log's once it lands.
+        try? await Task.sleep(for: .seconds(4))
+        results["cardSummaryLater"] = await cardJS("document.querySelector('.dm-n-summary').textContent")
+        results["cardSummaryByModel"] = await cardJS("!document.querySelector('.dm-n-by').hidden")
+        results["selectedOnShelf"] = await js("document.querySelector('.dm-cubby[data-selected=\"true\"] .dm-tape')?.textContent ?? 'none'")
+
+        // The same robot again closes it.
+        click(c2)
+        try? await Task.sleep(for: .milliseconds(700))
+        results["cardAfterSecondClick"] = note.isOpen
+
+        // Escape closes it.
+        click(c2)
+        try? await Task.sleep(for: .milliseconds(900))
+        key(53, "\u{1b}")
+        try? await Task.sleep(for: .milliseconds(700))
+        results["cardAfterEscape"] = note.isOpen
+
+        // Clicking away (the app loses focus) closes it.
+        click(c2)
+        try? await Task.sleep(for: .milliseconds(900))
+        note.panel.resignKey()
+        try? await Task.sleep(for: .milliseconds(700))
+        results["cardAfterClickingAway"] = note.isOpen
+
+        // Hide on the card takes the robot off the shelf.
+        // Robots on the shelf, counting the ones folded into the "+N" tile.
+        let before = await js("[...document.querySelectorAll('.dm-cubby:not(.dm-empty)')].length + (parseInt(document.querySelector('.dm-more')?.textContent.slice(1) ?? '0') || 0)") as? Int ?? -1
+        click(c2)
+        try? await Task.sleep(for: .milliseconds(900))
+        _ = await cardJS("document.querySelector('[data-act=hide]').click(); 1")
+        try? await Task.sleep(for: .milliseconds(900))
+        let after = await js("[...document.querySelectorAll('.dm-cubby:not(.dm-empty)')].length + (parseInt(document.querySelector('.dm-more')?.textContent.slice(1) ?? '0') || 0)") as? Int ?? -1
+        results["cubbiesBeforeHide"] = before
+        results["cubbiesAfterHide"] = after
+        results["cardAfterHide"] = note.isOpen
 
         shelf.place(at: start)
         finish(nil)
@@ -86,8 +139,35 @@ final class SelfTest {
         NSApp.terminate(nil)
     }
 
-    private func flipped() async -> Any? {
-        await js("document.querySelector('.dm-cubby').dataset.flipped ?? 'unset'")
+    private func snapshot(_ web: WKWebView, to path: String) async {
+        let config = WKSnapshotConfiguration()
+        guard let image = try? await web.takeSnapshot(configuration: config),
+              let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+              let png = rep.representation(using: .png, properties: [:])
+        else { return }
+        try? png.write(to: URL(fileURLWithPath: path))
+    }
+
+    /// The selected cubby's recess on screen.
+    private func selectedCubby() async -> NSRect? {
+        let q = "(()=>{const e=document.querySelector('.dm-cubby[data-selected=\"true\"] .dm-recess');if(!e)return null;const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}})()"
+        guard let r = await js(q) as? [String: Any] else { return nil }
+        return shelf.screenRect(r)
+    }
+
+    private func cardJS(_ source: String) async -> Any? {
+        try? await note.web.evaluateJavaScript(source)
+    }
+
+    private func key(_ code: UInt16, _ chars: String) {
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            guard let e = NSEvent.keyEvent(
+                with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: note.panel.windowNumber, context: nil, characters: chars,
+                charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code
+            ) else { continue }
+            note.panel.sendEvent(e)
+        }
     }
 
     /// Animation frames the page drew in half a second (about 30 when visible).

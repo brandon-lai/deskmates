@@ -71,6 +71,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let prefs = Prefs()
     private let monitor = Monitor()
     private let shelf = ShelfController()
+    private let note = NoteController()
+    private let summarizer = Summarizer()
+    private var cardHat = 0
+    private var cardTimer: Timer?
+    private var theme = "day"
     private var statusItem: NSStatusItem!
     private let badge = NSView()
     private var views: [AgentView] = []
@@ -82,8 +87,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         setUpStatusItem()
 
-        shelf.onAction = { [weak self] action, id in self?.handle(action: action, id: id) }
-        shelf.onMoved = { [weak self] origin in self?.prefs.origin = origin }
+        shelf.onSelect = { [weak self] id, anchor, hat in self?.select(id, anchor: anchor, hat: hat) }
+        shelf.onMoved = { [weak self] origin in
+            self?.prefs.origin = origin
+            self?.followCard()
+        }
+        note.onAction = { [weak self] action, id in self?.handle(action: action, id: id) }
+        note.onClosed = { [weak self] _ in self?.cardClosed() }
+        summarizer.onUpdate = { [weak self] id in
+            if self?.note.openId == id { self?.refreshCard() }
+        }
         shelf.zoom = prefs.size.zoom
         shelf.onTop = prefs.onTop
         shelf.wantsVisible = prefs.showShelf
@@ -115,7 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         if let report = ProcessInfo.processInfo.environment["DESKMATES_SELFTEST"] {
-            let test = SelfTest(shelf: shelf, out: report)
+            let test = SelfTest(shelf: shelf, note: note, out: report)
             Task { await test.run() }
         }
     }
@@ -132,6 +145,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         views = list
         hidden.formIntersection(list.map(\.id))
         shelf.setAgents(list.filter { !hidden.contains($0.id) })
+        // A card stays open while its agent is around (even hidden, when it was
+        // opened from the menu). Hide closes it through the card itself.
+        if let id = note.openId, !id.hasPrefix("demo-") {
+            if list.contains(where: { $0.id == id }) {
+                refreshCard()
+                followCard()
+            } else {
+                note.close(giveBack: true)
+            }
+        }
         let needs = list.filter { $0.phase == .needsYou }.count
         badge.isHidden = needs == 0
         statusItem.button?.setAccessibilityLabel(needs == 0 ? "deskmates" : "deskmates, \(needs) waiting for you")
@@ -140,6 +163,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func pushOptions() {
         let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         let night = prefs.theme == .night || (prefs.theme == .system && dark)
+        theme = night ? "night" : "day"
+        refreshCard()
         shelf.setOptions(ShelfOptions(
             theme: night ? "night" : "day",
             showFileNames: prefs.showFileNames,
@@ -167,11 +192,90 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case "open":
             if let v = views.first(where: { $0.id == id }) { open(v) }
         case "hide":
-            hidden.insert(id)
-            update(views)
+            if id.hasPrefix("demo-") {
+                shelf.hideDemo(id)
+            } else {
+                hidden.insert(id)
+                update(views)
+            }
         default:
             break
         }
+    }
+
+    // MARK: The card
+
+    /// A click on a robot opens its card; a second click on the same robot
+    /// closes it. From the menu (`toggles` false) it only ever opens.
+    private func select(_ id: String, anchor: NSRect, hat: Int, toggles: Bool = true) {
+        if note.openId == id {
+            if toggles { note.close(giveBack: true) } else { note.show(id: id, anchor: anchor) }
+            return
+        }
+        cardHat = hat
+        note.show(id: id, anchor: anchor)
+        refreshCard()
+        shelf.setSelected(id)
+        cardTimer?.invalidate()
+        cardTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshCard() }
+        }
+    }
+
+    /// Opens a card from the menu, beside the robot when it's on the shelf.
+    private func showCard(_ id: String) {
+        Task {
+            if let (rect, hat) = await shelf.locate(id) {
+                select(id, anchor: rect, hat: hat, toggles: false)
+            } else {
+                let f = shelf.panel.isVisible ? shelf.panel.frame : (NSScreen.main?.visibleFrame ?? .zero)
+                select(id, anchor: NSRect(x: f.midX - 1, y: f.maxY - 1, width: 2, height: 1), hat: 0, toggles: false)
+            }
+        }
+    }
+
+    private struct CardPayload: Encodable {
+        var agent: AgentView
+        var detail: AgentDetail
+        var hat: Int
+        var theme: String
+        var showFileNames: Bool
+    }
+
+    private func refreshCard() {
+        guard let id = note.openId else { return }
+        if id.hasPrefix("demo-") {
+            let theme = theme, names = prefs.showFileNames, hat = cardHat
+            Task {
+                guard let json = await shelf.demoCard(id),
+                      var o = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any]
+                else { return note.close(giveBack: false) }
+                o["hat"] = hat
+                o["theme"] = theme
+                o["showFileNames"] = names
+                guard note.openId == id, let data = try? JSONSerialization.data(withJSONObject: o, options: [.sortedKeys]) else { return }
+                note.set(payload: String(decoding: data, as: UTF8.self))
+            }
+            return
+        }
+        guard let v = views.first(where: { $0.id == id }), var d = monitor.detail(id) else { return }
+        (d.summary, d.summaryBy) = summarizer.summary(id: id, v, d)
+        let payload = CardPayload(agent: v, detail: d, hat: cardHat, theme: theme, showFileNames: prefs.showFileNames)
+        guard let data = try? JSONEncoder().encode(payload) else { return }
+        note.set(payload: String(decoding: data, as: UTF8.self))
+    }
+
+    private func followCard() {
+        guard let id = note.openId else { return }
+        Task {
+            if let (rect, _) = await shelf.locate(id), note.openId == id { note.follow(rect) }
+        }
+    }
+
+    private func cardClosed() {
+        cardTimer?.invalidate()
+        cardTimer = nil
+        shelf.setSelected(nil)
     }
 
     private func open(_ v: AgentView) {
@@ -222,7 +326,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let head = NSMenuItem(title: summary(), action: nil, keyEquivalent: "")
         head.isEnabled = false
         menu.addItem(head)
-        for v in views { menu.addItem(agentItem(v)) }
+        for v in views {
+            menu.addItem(agentItem(v))
+            menu.addItem(folderItem(v))
+        }
         menu.addItem(.separator())
         menu.addItem(toggle("Show Shelf", prefs.showShelf, #selector(toggleShelf)))
 
@@ -277,11 +384,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func agentItem(_ v: AgentView) -> NSMenuItem {
-        let item = NSMenuItem(title: v.project, action: #selector(openAgent(_:)), keyEquivalent: "")
+        let item = NSMenuItem(title: v.project, action: #selector(showAgentCard(_:)), keyEquivalent: "")
         item.target = self
         item.representedObject = v.id
-        item.isEnabled = v.path != nil
-        item.toolTip = v.path.map { "Open \($0) in Finder" }
+        item.toolTip = "Show what it's working on. Hold Option to open its folder instead."
         var detail = "\(v.provider.displayName) · \(status(v))"
         if hidden.contains(v.id) { detail += " · hidden" }
         if #available(macOS 14.4, *) {
@@ -300,6 +406,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let config = NSImage.SymbolConfiguration(paletteColors: [color])
         item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(config)
+        return item
+    }
+
+    /// The Option-key alternate of an agent's item: open its folder.
+    private func folderItem(_ v: AgentView) -> NSMenuItem {
+        let item = NSMenuItem(title: "Open \(v.project) in Finder", action: #selector(openAgent(_:)), keyEquivalent: "")
+        item.target = self
+        item.representedObject = v.id
+        item.isEnabled = v.path != nil
+        item.isAlternate = true
+        item.keyEquivalentModifierMask = .option
+        item.image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
         return item
     }
 
@@ -329,6 +447,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     // MARK: Menu actions
+
+    @objc private func showAgentCard(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        showCard(id)
+    }
 
     @objc private func openAgent(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String, let v = views.first(where: { $0.id == id }) else { return }

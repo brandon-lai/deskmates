@@ -9,7 +9,7 @@
 # `xattr -dr com.apple.quarantine`) the first time. See the README.
 set -euo pipefail
 
-VERSION="${VERSION:-0.1.0}"
+VERSION="${VERSION:-0.2.0}"
 BUNDLE_ID="app.deskmates.Deskmates"
 MAC="$(cd "$(dirname "$0")/.." && pwd)"
 ROOT="$(cd "$MAC/.." && pwd)"

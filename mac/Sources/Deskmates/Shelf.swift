@@ -112,7 +112,8 @@ final class ShelfController: NSObject, WKScriptMessageHandler, WKNavigationDeleg
     let panel = ShelfPanel()
     let web: ShelfWebView
 
-    var onAction: ((_ action: String, _ id: String) -> Void)?
+    /// A robot was clicked: its id, its cubby on screen and its hat.
+    var onSelect: ((_ id: String, _ anchor: NSRect, _ hat: Int) -> Void)?
     var onMoved: ((NSPoint) -> Void)?
 
     private var ready = false
@@ -187,6 +188,43 @@ final class ShelfController: NSObject, WKScriptMessageHandler, WKNavigationDeleg
         if ready { web.evaluateJavaScript("deskmates.setOptions(\(next.json))") }
     }
 
+    // MARK: Cards
+
+    /// A rect from the page (CSS pixels from the top left) on screen.
+    func screenRect(_ r: [String: Any]) -> NSRect {
+        let n = { (k: String) in CGFloat((r[k] as? NSNumber)?.doubleValue ?? 0) }
+        let f = panel.frame
+        return NSRect(x: f.minX + n("x") * zoom, y: f.maxY - (n("y") + n("height")) * zoom, width: n("width") * zoom, height: n("height") * zoom)
+    }
+
+    func setSelected(_ id: String?) {
+        guard ready else { return }
+        let arg = id.flatMap { try? JSONEncoder().encode($0) }.map { String(decoding: $0, as: UTF8.self) } ?? "null"
+        web.evaluateJavaScript("deskmates.setSelected(\(arg))")
+    }
+
+    /// Where a robot's cubby is on screen now, and its hat; nil when it isn't on the shelf.
+    func locate(_ id: String) async -> (NSRect, Int)? {
+        guard ready, let arg = try? JSONEncoder().encode(id) else { return nil }
+        let js = "JSON.stringify(deskmates.locate(\(String(decoding: arg, as: UTF8.self))))"
+        guard let json = try? await web.evaluateJavaScript(js) as? String,
+              let o = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any],
+              let r = o["rect"] as? [String: Any]
+        else { return nil }
+        return (screenRect(r), (o["hat"] as? NSNumber)?.intValue ?? 0)
+    }
+
+    /// A demo robot's view and detail as JSON, which only the page knows.
+    func demoCard(_ id: String) async -> String? {
+        guard ready, let arg = try? JSONEncoder().encode(id) else { return nil }
+        return try? await web.evaluateJavaScript("deskmates.demoCard(\(String(decoding: arg, as: UTF8.self)))") as? String
+    }
+
+    func hideDemo(_ id: String) {
+        guard ready, let arg = try? JSONEncoder().encode(id) else { return }
+        web.evaluateJavaScript("deskmates.hideDemo(\(String(decoding: arg, as: UTF8.self)))")
+    }
+
     // MARK: Placement
 
     func place(at origin: NSPoint) {
@@ -246,8 +284,9 @@ final class ShelfController: NSObject, WKScriptMessageHandler, WKNavigationDeleg
             let h = (body["height"] as? NSNumber)?.doubleValue ?? 0
             content = CGSize(width: w, height: h)
             fit()
-        case "action":
-            if let action = body["action"] as? String, let id = body["id"] as? String { onAction?(action, id) }
+        case "select":
+            guard let id = body["id"] as? String, let r = body["rect"] as? [String: Any] else { return }
+            onSelect?(id, screenRect(r), (body["hat"] as? NSNumber)?.intValue ?? 0)
         default:
             break
         }
