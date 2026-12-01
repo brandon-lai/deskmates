@@ -9,15 +9,20 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const out = join(root, "mac", "Scene");
 await mkdir(join(out, "fonts"), { recursive: true });
 
-await build({
-  entryPoints: [join(root, "scene", "mac.ts")],
-  bundle: true,
-  minify: true,
-  format: "iife",
-  target: ["safari16"],
-  outfile: join(out, "scene.js"),
-  legalComments: "none",
-});
+for (const [entry, file] of [
+  ["mac.ts", "scene.js"],
+  ["note-mac.ts", "note.js"],
+]) {
+  await build({
+    entryPoints: [join(root, "scene", entry)],
+    bundle: true,
+    minify: true,
+    format: "iife",
+    target: ["safari16"],
+    outfile: join(out, file),
+    legalComments: "none",
+  });
+}
 
 await copyFile(join(root, "scene", "scene.css"), join(out, "scene.css"));
 
@@ -54,6 +59,35 @@ await writeFile(
 <body>
 <div id="stage"></div>
 <script src="scene.js"></script>
+</body>
+</html>
+`,
+);
+// The card panel: the card fills the window, which the app sizes to it.
+await writeFile(
+  join(out, "note.css"),
+  `html,body{margin:0;background:transparent;overflow:hidden;color-scheme:light}
+html[data-theme="night"]{color-scheme:dark}
+#stage{height:100vh}
+#stage>.dm-note{max-height:100vh}
+`,
+);
+
+await writeFile(
+  join(out, "note.html"),
+  `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>deskmates card</title>
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="scene.css">
+<link rel="stylesheet" href="note.css">
+</head>
+<body>
+<div id="stage"></div>
+<script src="note.js"></script>
 </body>
 </html>
 `,

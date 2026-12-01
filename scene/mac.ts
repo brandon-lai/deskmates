@@ -3,10 +3,11 @@ import { createShelf } from "./shelf";
 import type { AgentView, ShelfOptions } from "./types";
 
 type HostOptions = Partial<ShelfOptions> & { demo?: boolean };
+type Rect = { x: number; y: number; width: number; height: number };
 type Outgoing =
   | { type: "ready" }
   | { type: "size"; width: number; height: number }
-  | { type: "action"; action: "open" | "hide"; id: string };
+  | { type: "select"; id: string; rect: Rect; hat: number };
 
 declare global {
   interface Window {
@@ -14,6 +15,14 @@ declare global {
       setAgents(list: AgentView[]): void;
       setOptions(options: HostOptions): void;
       clickAt(x: number, y: number): void;
+      /** Marks the robot whose card is open (null for none). */
+      setSelected(id: string | null): void;
+      /** A demo robot's view and detail, as JSON (the native side knows the real ones). */
+      demoCard(id: string): string | null;
+      /** Where a robot sits now, and its hat, for a card that follows it. */
+      locate(id: string): { rect: Rect; hat: number } | null;
+      /** "Hide" on a demo robot's card. */
+      hideDemo(id: string): void;
     };
     webkit?: { messageHandlers?: { deskmates?: { postMessage(message: Outgoing): void } } };
   }
@@ -27,15 +36,13 @@ let real: AgentView[] = [];
 let demoAgents: AgentView[] = [];
 let demo: Demo | null = null;
 
+const rectOf = (r: DOMRect): Rect => ({ x: r.x, y: r.y, width: r.width, height: r.height });
+
 const shelf = createShelf(stage, {
   host: "mac",
   label: "deskmates",
-  onAction(action) {
-    if (action.id.startsWith("demo-")) {
-      if (action.type === "hide") demo?.remove(action.id);
-      return;
-    }
-    post({ type: "action", action: action.type, id: action.id });
+  onSelect(id, anchor) {
+    post({ type: "select", id, rect: rectOf(anchor), hat: shelf.hatOf(id) });
   },
 });
 
@@ -67,9 +74,22 @@ window.deskmates = {
   },
   clickAt(x, y) {
     const el = document.elementFromPoint(x, y);
-    const target = el?.closest<HTMLElement>("button:not([inert] *)");
-    if (target) target.click();
-    else shelf.closeCards();
+    el?.closest<HTMLElement>("button:not([inert] *)")?.click();
+  },
+  setSelected(id) {
+    shelf.setSelected(id);
+  },
+  demoCard(id) {
+    const agent = demoAgents.find((a) => a.id === id);
+    const detail = demo?.detail(id);
+    return agent && detail ? JSON.stringify({ agent, detail }) : null;
+  },
+  locate(id) {
+    const recess = shelf.buttonFor(id)?.querySelector(".dm-recess");
+    return recess ? { rect: rectOf(recess.getBoundingClientRect()), hat: shelf.hatOf(id) } : null;
+  },
+  hideDemo(id) {
+    demo?.remove(id);
   },
 };
 

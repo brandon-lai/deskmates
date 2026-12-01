@@ -1,9 +1,13 @@
 import { plantStage, plantSvg, roomSvg } from "./room";
-import { HATS, PROVIDER_NAME, type AgentView, type ShelfAction, type ShelfOptions } from "./types";
+import { HATS, PROVIDER_NAME, type AgentView, type ShelfOptions } from "./types";
 
 export interface ShelfHost {
   host: "mac" | "web";
-  onAction?: (action: ShelfAction) => void;
+  /**
+   * A robot was clicked. The host opens its card. `anchor` is the cubby's
+   * box in the page's coordinates, for a card that points at it.
+   */
+  onSelect?: (id: string, anchor: DOMRect) => void;
   /** Accessible name for the whole shelf. */
   label?: string;
 }
@@ -11,8 +15,12 @@ export interface ShelfHost {
 export interface Shelf {
   setAgents(agents: AgentView[]): void;
   setOptions(options: Partial<ShelfOptions>): void;
-  /** Flips every open card back. */
-  closeCards(): void;
+  /** Marks the robot whose card is open, or none. */
+  setSelected(id: string | null): void;
+  /** The cubby button for an agent, to return focus to when its card closes. */
+  buttonFor(id: string): HTMLButtonElement | null;
+  /** The hat colour index a robot wears on this shelf. */
+  hatOf(id: string): number;
   destroy(): void;
   readonly element: HTMLElement;
 }
@@ -24,7 +32,6 @@ const DEFAULTS: ShelfOptions = {
   maxCubbies: 6,
   emptyCaption: "Start Claude Code, Codex or Copilot CLI",
 };
-const AUTO_FLIP_BACK_MS = 12_000;
 
 export function formatSpan(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000));
@@ -47,7 +54,8 @@ export function captionFor(a: AgentView, showFileNames: boolean): string {
   return "asleep";
 }
 
-function sentenceFor(a: AgentView, caption: string, showFileNames: boolean): string {
+export function sentenceFor(a: AgentView, showFileNames: boolean): string {
+  const caption = captionFor(a, showFileNames);
   if (a.phase === "needsYou") {
     if (a.reason === "question") return "Asking you a question in its terminal.";
     const want = showFileNames ? a.activity || a.activityPlain : a.activityPlain || a.activity;
@@ -59,10 +67,10 @@ function sentenceFor(a: AgentView, caption: string, showFileNames: boolean): str
   return caption.charAt(0).toUpperCase() + caption.slice(1) + ".";
 }
 
-function timeFor(a: AgentView, now: number): string {
+export function timeFor(a: AgentView, now: number): string {
   if ((a.phase === "working" || a.phase === "needsYou") && a.workingSince) return `Working ${formatSpan(now - a.workingSince)}`;
   const span = formatSpan(now - a.phaseSince);
-  if (a.phase === "done") return `Done ${span} ago`;
+  if (a.phase === "done") return now - a.phaseSince < 5000 ? "Done just now" : `Done ${span} ago`;
   if (a.phase === "idle") return `Idle ${span}`;
   if (a.phase === "asleep") return `Asleep ${span}`;
   return `Working ${span}`;
@@ -77,18 +85,17 @@ function hash(s: string): number {
 interface Cubby {
   root: HTMLElement;
   front: HTMLButtonElement;
-  back: HTMLElement;
   tape: HTMLElement;
   caption: HTMLElement;
   plant: SVGGElement;
-  who: HTMLElement;
-  path: HTMLElement;
-  status: HTMLElement;
-  time: HTMLElement;
-  tasks: HTMLElement;
   stage: number;
   agent?: AgentView;
-  flipTimer?: number;
+}
+
+/** The hat colour pair a robot wears, as CSS custom properties. */
+export function hatStyle(el: HTMLElement, hat: number) {
+  el.style.setProperty("--hat", `var(--dm-hat-${HATS[hat % HATS.length]})`);
+  el.style.setProperty("--hat2", `var(--dm-hat-${HATS[(hat + 2) % HATS.length]})`);
 }
 
 export function createShelf(mount: HTMLElement, host: ShelfHost): Shelf {
@@ -130,83 +137,27 @@ export function createShelf(mount: HTMLElement, host: ShelfHost): Shelf {
     return pick;
   }
 
-  function flip(c: Cubby, open: boolean, focus = true) {
-    if (open) for (const other of cubbies.values()) if (other !== c) flip(other, false, false);
-    const was = c.root.dataset.flipped === "true";
-    if (was === open) return;
-    c.root.dataset.flipped = String(open);
-    c.front.inert = open;
-    c.back.inert = !open;
-    c.front.setAttribute("aria-expanded", String(open));
-    window.clearTimeout(c.flipTimer);
-    if (open) {
-      refreshBack(c);
-      if (focus) c.back.querySelector<HTMLElement>(".dm-close")?.focus({ preventScroll: true });
-      c.flipTimer = window.setTimeout(() => {
-        if (!c.back.contains(document.activeElement) || host.host === "mac") flip(c, false, false);
-      }, AUTO_FLIP_BACK_MS);
-    } else if (focus) {
-      c.front.focus({ preventScroll: true });
-    }
-  }
-
   function makeCubby(a: AgentView): Cubby {
     const root = document.createElement("div");
     root.className = "dm-cubby";
-    root.dataset.flipped = "false";
+    root.dataset.selected = "false";
     root.style.setProperty("--tilt", `${((hash(a.id) % 30) - 15) / 10}deg`);
     root.innerHTML = `<div class="dm-card">
-<button type="button" class="dm-front" aria-expanded="false"><span class="dm-recess">${roomSvg()}</span><span class="dm-tape"></span><span class="dm-caption"></span></button>
-<div class="dm-back" role="group" inert>
-  <button type="button" class="dm-close" aria-label="Flip back"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
-  <p class="dm-b-who"></p>
-  <p class="dm-b-path"></p>
-  <p class="dm-b-status"></p>
-  <p class="dm-b-stats"><span class="dm-b-time"></span><span class="dm-b-tasks"></span></p>
-  <div class="dm-b-actions">${host.host === "mac" ? `<button type="button" class="dm-act" data-act="open" aria-label="Open folder in Finder" title="Open folder in Finder">Open</button>` : ""}<button type="button" class="dm-act" data-act="hide" aria-label="Hide from the shelf">Hide</button></div>
-</div></div>`;
+<button type="button" class="dm-front" aria-haspopup="dialog" aria-expanded="false"><span class="dm-recess">${roomSvg()}</span><span class="dm-tape"></span><span class="dm-caption"></span></button>
+</div>`;
     const q = <T extends Element>(s: string) => root.querySelector(s) as T;
     const c: Cubby = {
       root,
       front: q<HTMLButtonElement>(".dm-front"),
-      back: q<HTMLElement>(".dm-back"),
       tape: q<HTMLElement>(".dm-tape"),
       caption: q<HTMLElement>(".dm-caption"),
       plant: q<SVGGElement>(".dm-plant"),
-      who: q<HTMLElement>(".dm-b-who"),
-      path: q<HTMLElement>(".dm-b-path"),
-      status: q<HTMLElement>(".dm-b-status"),
-      time: q<HTMLElement>(".dm-b-time"),
-      tasks: q<HTMLElement>(".dm-b-tasks"),
       stage: -1,
     };
-    c.front.addEventListener("click", () => flip(c, true));
-    c.back.addEventListener("click", (e) => {
-      const act = (e.target as Element).closest<HTMLElement>("[data-act]");
-      if (act && c.agent) {
-        host.onAction?.({ type: act.dataset.act as ShelfAction["type"], id: c.agent.id });
-        if (act.dataset.act === "hide") return;
-      }
-      flip(c, false, (e as PointerEvent).detail === 0);
-    });
-    c.back.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        flip(c, false);
-      }
+    c.front.addEventListener("click", () => {
+      if (c.agent) host.onSelect?.(c.agent.id, c.front.querySelector(".dm-recess")!.getBoundingClientRect());
     });
     return c;
-  }
-
-  function refreshBack(c: Cubby) {
-    const a = c.agent;
-    if (!a) return;
-    const caption = captionFor(a, options.showFileNames);
-    c.who.textContent = PROVIDER_NAME[a.provider];
-    c.path.textContent = options.showFileNames ? a.path || a.project : a.project;
-    c.status.textContent = sentenceFor(a, caption, options.showFileNames);
-    c.time.textContent = timeFor(a, Date.now());
-    c.tasks.textContent = a.tasksDone === 1 ? "1 task done" : `${a.tasksDone} tasks done`;
   }
 
   function update(c: Cubby, a: AgentView) {
@@ -216,20 +167,16 @@ export function createShelf(mount: HTMLElement, host: ShelfHost): Shelf {
     r.dataset.phase = a.phase;
     r.dataset.kind = a.phase === "working" ? (a.kind ?? "thinking") : "";
     r.dataset.provider = a.provider;
-    const hat = hatFor(a);
-    r.style.setProperty("--hat", `var(--dm-hat-${HATS[hat]})`);
-    r.style.setProperty("--hat2", `var(--dm-hat-${HATS[(hat + 2) % HATS.length]})`);
+    hatStyle(r, hatFor(a));
     if (!prev || prev.project !== a.project) c.tape.textContent = a.project;
     const caption = captionFor(a, options.showFileNames);
     if (c.caption.textContent !== caption) c.caption.textContent = caption;
     c.front.setAttribute("aria-label", `${a.project}, ${PROVIDER_NAME[a.provider]}: ${caption}. Show details`);
-    c.back.setAttribute("aria-label", `${a.project} details`);
     const stage = plantStage(a.tasksDone);
     if (stage !== c.stage) {
       c.plant.innerHTML = plantSvg(stage, c.stage);
       c.stage = stage;
     }
-    if (r.dataset.flipped === "true") refreshBack(c);
   }
 
   /**
@@ -256,7 +203,6 @@ export function createShelf(mount: HTMLElement, host: ShelfHost): Shelf {
     const ids = new Set(visible.map((a) => a.id));
     for (const [id, c] of cubbies) {
       if (!ids.has(id)) {
-        window.clearTimeout(c.flipTimer);
         c.root.remove();
         cubbies.delete(id);
         if (!agents.some((a) => a.id === id)) hats.delete(id);
@@ -291,19 +237,21 @@ export function createShelf(mount: HTMLElement, host: ShelfHost): Shelf {
     }
   }
 
-  const onDocClick = (e: MouseEvent) => {
-    if (!(e.target instanceof Node) || !shelf.contains(e.target)) api.closeCards();
-  };
-  document.addEventListener("click", onDocClick);
-  const tick = window.setInterval(() => {
-    for (const c of cubbies.values()) if (c.root.dataset.flipped === "true") refreshBack(c);
-  }, 5000);
+  let selected: string | null = null;
+  function markSelected() {
+    for (const [id, c] of cubbies) {
+      const on = id === selected;
+      c.root.dataset.selected = String(on);
+      c.front.setAttribute("aria-expanded", String(on));
+    }
+  }
 
   const api: Shelf = {
     element: shelf,
     setAgents(next) {
       agents = next;
       render();
+      markSelected();
     },
     setOptions(next) {
       options = { ...options, ...next };
@@ -311,13 +259,18 @@ export function createShelf(mount: HTMLElement, host: ShelfHost): Shelf {
       shelf.toggleAttribute("data-paused", options.paused);
       render();
     },
-    closeCards() {
-      for (const c of cubbies.values()) flip(c, false, false);
+    setSelected(id) {
+      selected = id;
+      markSelected();
+    },
+    buttonFor(id) {
+      return cubbies.get(id)?.front ?? null;
+    },
+    hatOf(id) {
+      const a = agents.find((x) => x.id === id);
+      return a ? hatFor(a) : 0;
     },
     destroy() {
-      document.removeEventListener("click", onDocClick);
-      window.clearInterval(tick);
-      for (const c of cubbies.values()) window.clearTimeout(c.flipTimer);
       shelf.remove();
     },
   };

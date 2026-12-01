@@ -46,6 +46,50 @@ export interface ShelfOptions {
 
 export type ShelfAction = { type: "open" | "hide"; id: string };
 
+export type PlanStatus = "pending" | "active" | "done";
+
+export interface PlanItem {
+  id: string;
+  text: string;
+  status: PlanStatus;
+}
+
+export interface DetailStep {
+  /** The caption, e.g. "editing cart.tsx". */
+  text: string;
+  plain: string;
+  /** Why the agent made the call, in its own words, when it says. */
+  intent?: string;
+  kind: Kind;
+  /** Epoch ms. */
+  at: number;
+}
+
+/** What the card shows beyond the robot's state (mac/Sources/DeskmatesCore/Model.swift). */
+export interface AgentDetail {
+  id: string;
+  /** A name for the session, when the agent keeps one. */
+  title?: string;
+  /** The person's latest request that reads as a task. */
+  task?: string;
+  taskAt?: number;
+  /** A shorter message sent after it, such as "continue". */
+  followUp?: string;
+  plan: PlanItem[];
+  /** The latest reasoning, or failing that the latest thing it wrote. */
+  thought?: string;
+  thoughtAt?: number;
+  thoughtKind?: "reasoning" | "said";
+  intent?: string;
+  recap?: string;
+  /** Newest first. */
+  steps: DetailStep[];
+  /** One or two sentences on what it's doing now. */
+  summary?: string;
+  /** "model" when an on-device model wrote the summary. */
+  summaryBy?: "model" | "log";
+}
+
 export const PROVIDER_NAME: Record<Provider, string> = {
   claude: "Claude Code",
   codex: "Codex",
