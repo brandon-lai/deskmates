@@ -37,12 +37,27 @@ isn't notarized, which is why the steps above use Open Anyway.
 
 - **The shelf** sits on the desktop, under your windows. Drag it anywhere by the wood or
   a cubby. It pauses its animation while windows cover it completely.
-- **Click a robot** to flip its cubby like a blind box. The back shows the agent, the
-  project, what it's doing, how long it has been at it and tasks finished, with **Open**
-  (the project folder in Finder) and **Hide**.
+- **Click a robot** to open its card, beside its cubby:
+  - **Now**: one or two sentences on what it's doing and why. On macOS 26 with Apple
+    Intelligence on, Apple's on-device model writes this while the agent works.
+    Otherwise it's assembled from the log: the plan step it's on, or the reason it
+    gave for its last tool call.
+  - **You asked**: your latest request, plus anything short you sent after it, such as
+    "continue".
+  - **Plan**: its to-do list, with the step it's on. Claude Code's todos and tasks,
+    Codex's `update_plan` and Copilot CLI's todo table all show here.
+  - **Thinking**: its latest reasoning, where the log keeps it readable. Otherwise
+    **Last said**, the last thing it wrote to you.
+  - **Recent steps**: its last few tool calls, each with the reason it gave, where it
+    gave one.
+  - **Open folder** and **Hide from shelf**.
+
+  Escape, a click elsewhere or another click on the robot closes it, and focus goes
+  back to where you were. With **Show File Names** off, the card shows only the
+  status, so a screenshot doesn't show your request or its thinking.
 - **The menu bar robot** gets a red dot when an agent needs you. Its menu (also on a
   right-click on the shelf) gives a summary such as "1 needs you · 2 working", one item
-  per agent that opens its folder, and: Show Shelf, Size, Theme (Match System, Day or
+  per agent that opens its card (hold Option to open its folder instead), and: Show Shelf, Size, Theme (Match System, Day or
   Night), Keep Shelf Above Windows, Show File Names,
   Show Demo Robots, Show N Hidden Robots, Reset Shelf Position, Open at Login, About and
   Quit. This menu is also the keyboard path to everything on the shelf.
@@ -70,12 +85,25 @@ lines in each one's log:
 It also checks which agent processes are running, so a closed terminal clears its desk.
 A session goes to sleep after 10 minutes idle and leaves the shelf after 3 hours.
 
+The card reads the same logs. It starts from the last megabyte, like the shelf does. The first time you open a card, it reads back up to 48 MB further for
+your request and the plan, matching only the lines that could hold them.
+
+| Agent | Your request | Plan | Thinking |
+| --- | --- | --- | --- |
+| Claude Code | `user` messages, without compaction summaries | `TodoWrite`, `TaskCreate` and `TaskUpdate` | `thinking` blocks when readable (newer models keep only a signature), else its last text |
+| Codex | `UserMessage` items | `update_plan` | reasoning summaries when present, else its last message |
+| Copilot CLI | `user.message` you typed (not agent notices) | `INSERT`, `UPDATE` and `DELETE` on its `todos` table, and `report_intent` | `reasoningText`, and each tool call's `intentionSummary` |
+
 ### Privacy
 
 deskmates only reads. It adds no hooks, changes no agent settings, writes nothing into
 those folders and makes no network requests. Its fonts and scene ship inside the app.
 The only thing it stores is its own preferences: the menu's settings and where you put
 the shelf.
+
+The card's summary is written by Apple's on-device model, the Foundation Models
+framework, which runs on the Mac and sends nothing anywhere. Nothing from a card is
+kept after you quit.
 
 ## Build from source
 
@@ -116,6 +144,16 @@ enough to share. These are the calls that brief left open.
   above.
 - **On the desktop, under windows.** It's ambient, like a desk ornament. Keep Shelf
   Above Windows exists for people who want it visible all the time.
+- **A card, not a modal sheet.** The card opens beside the robot as its own small
+  window. It takes keyboard focus while it's open, then hands it back to the app you
+  were in. The shelf itself never takes focus, so a click on a robot can't quietly eat
+  the keystrokes meant for your terminal.
+- **On-device summaries, only while working.** A small model is good at saying what
+  the agent is doing from its plan and reasoning. When it's waiting for you, finished
+  or resting, the log already says so exactly, and the model tends to make up a reason.
+  So those lines always come from the log. Every model line is checked before it's
+  shown. One that claims the agent needs you when it doesn't is dropped, and so is one
+  that reads the prompt back or repeats its reason.
 - **Hidden robots are for this session.** Hide is "not now", not "never": the hidden
   list is kept in memory and clears when you quit. Show N Hidden Robots brings them
   back sooner.

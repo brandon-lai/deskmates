@@ -110,7 +110,7 @@ their own desktop, and to screenshot well on Twitter.
 ## Modes
 
 - **The shelf (Mac app and the live demo): Experience.** The robots are the interface.
-  The chrome is a shelf, Dymo tape labels and a flip-card on the back of each cubby.
+  The chrome is a shelf, Dymo tape labels and the card a robot opens.
 - **The landing page: Persuade.** One idea per screen. The download is visible on the
   first screen, and the hero *is* the product running live.
 
@@ -178,16 +178,19 @@ near-white.
   Page controls use the quiet single shadow. Lamp light at night is a soft cone polygon
   (a physical light source tied to the working state), not a glow halo.
 - **Easing**: `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)` for UI,
-  `--ease-settle: cubic-bezier(.22, 1, .36, 1)` for the cubby flip (420ms). Character
+  `--ease-settle: cubic-bezier(.22, 1, .36, 1)` for settling motion. Character
   animation (hops, waves) may overshoot because the robots are toys, not UI state. Page
   controls never overshoot.
-- **Durations**: press 140ms, hover 120ms, flip 420ms (exit 300ms), bubble pop 260ms.
+- **Durations**: press 140ms, hover 120ms, card in 300ms (out 150ms), bubble pop 260ms.
+  On the site the card enters with opacity, 4px of blur and 12px of rise, and leaves
+  with the reverse at -12px. Under reduced motion both are a 150ms fade. The Mac panel
+  fades in 150ms and out 120ms.
 
 ## Components
 
 - **Shelf**: a birch frame with rounded corners, a row of cubbies and a thick base plank.
-  In the Mac app you drag the shelf anywhere, wood or cubby alike. A short click flips a
-  cubby.
+  In the Mac app you drag the shelf anywhere, wood or cubby alike. A short click opens
+  that robot's card.
 - **Cubby**: a dollhouse cutaway, 150 × 132 units, with a striped wallpaper in the hat
   tint, a floor, a desk, a monitor, a lamp, a mug, a plant and the robot. Under it, a Dymo
   tape with the project name and a caption with the current activity.
@@ -200,11 +203,25 @@ near-white.
   agent is asleep the monitor is off.
 - **Plant**: grows a stage for every finished task: sprout, 1, 3, 6, then a flower in
   the hat colour at 10.
-- **Back of the cubby**: click a cubby and it flips like a blind box to show its card.
-  The card has the agent and project, a sentence on what it's doing, how long it has
-  been at it, tasks done, and actions (Open, which opens the folder in Finder in the Mac
-  app, and Hide). The actions are 28px tall and the close button 24px; each stretches
-  its hit area to about 40px with a `::before`, because the card is only 136px wide.
+- **The card**: click a robot and its card opens. On the Mac it's a 400pt panel just
+  above the cubby. On the site it's a dialog. The two share `scene/note.ts` and one
+  stylesheet.
+  - The head is a portrait of the robot's own cubby in a birch frame, live and acting
+    out the same state. Beside it are the project on Dymo tape, the session's title,
+    the agent and path, and how long it has been working.
+  - The body is the card colour (`--dm-card`, warm paper) in sections divided by
+    hairlines: **Now** (15px, the summary), **You asked** (the request on a tinted
+    well), **Plan** (checks: green filled when done, a dot for the current step, an
+    empty ring for to-do), **Thinking** or **Last said**, and **Recent steps** (one
+    glyph per kind of work, matching the monitor). Requests and thoughts clamp at 4
+    lines behind **Show more**.
+  - When it needs you, **Now** takes a 4px `attention` bar and bold text.
+  - Corners are 28px, the stage radius. Actions are 40px tall with 14px corners, the
+    page's control radius.
+  - At night the card turns slate, and its Dymo tape turns white so the name stays
+    readable.
+  - The selected robot's cubby wears a 2px ring in its hat colour, offset by 2px of
+    birch.
 - **Empty shelf**: one empty desk, monitor off, tape `EMPTY DESK`, and the caption
   "Start Claude Code, Codex or Copilot CLI".
 
@@ -229,6 +246,13 @@ agent needs you, its robot stands up from the desk, looks straight out of the sc
 waves. It's the one motion that breaks the shelf's rhythm, so it's what you notice from
 across the room. The second charm is the plant, which grows a leaf every time an agent
 finishes a task.
+
+## Card copy
+
+**Now** is a status, not a chat reply. It's one or two sentences in the present
+tense, says "it" for the agent and "you" for the person, and gives the reason when
+there is one: "It's reading checkout.ts to find where tax is added, so the discount can
+come off first." The section headings are plain nouns, with no colons.
 
 ## Motion rules
 
