@@ -456,3 +456,185 @@ extension Tracker {
         #expect(published.count == 1)
     }
 }
+
+// MARK: - The card
+
+extension Tracker {
+    func card() -> AgentDetail { detail(id: "x") }
+}
+
+@Suite struct Card {
+    @Test func claudeRequestSaidAndPlan() {
+        var t = Tracker(provider: .claude)
+        t.feed(ClaudeParser(), [
+            #"{"type":"ai-title","aiTitle":"Discount codes at checkout"}"#,
+            #"{"type":"user","timestamp":"\#(iso(0))","message":{"role":"user","content":"Add **discount codes** to checkout and make sure tax is right"}}"#,
+            #"{"type":"assistant","timestamp":"\#(iso(1))","message":{"content":[{"type":"thinking","thinking":"","signature":"abc"},{"type":"text","text":"I'll read the cart first."},{"type":"tool_use","id":"t1","name":"TodoWrite","input":{"todos":[{"content":"Read the cart","status":"completed","activeForm":"Reading the cart"},{"content":"Apply the code before tax","status":"in_progress","activeForm":"Applying the code"},{"content":"Run the tests","status":"pending","activeForm":"Running the tests"}]}}]}}"#,
+            #"{"type":"user","timestamp":"\#(iso(2))","isCompactSummary":true,"message":{"role":"user","content":"This session is being continued from a previous conversation that ran out of context."}}"#,
+        ])
+        let d = t.card()
+        #expect(d.title == "Discount codes at checkout")
+        #expect(d.task == "Add discount codes to checkout and make sure tax is right")
+        #expect(d.thought == "I'll read the cart first.")
+        #expect(d.thoughtKind == "said")
+        #expect(d.plan.map(\.status) == [.done, .active, .pending])
+        #expect(d.plan[1].text == "Apply the code before tax")
+        // The untimed title and the empty thinking block leave timing alone.
+        #expect(t.at(1).phaseSince == at(0).ms)
+    }
+
+    @Test func claudeTasksAndSlashCommand() {
+        var t = Tracker(provider: .claude)
+        t.feed(ClaudeParser(), [
+            #"{"type":"user","timestamp":"\#(iso(0))","message":{"role":"user","content":"<command-name>/build</command-name>\n<command-message>build</command-message>\n<command-args>~/Downloads/spec.pdf</command-args>"}}"#,
+            #"{"type":"assistant","timestamp":"\#(iso(1))","message":{"content":[{"type":"tool_use","id":"c1","name":"TaskCreate","input":{"subject":"Write the parser","description":"x"}}]}}"#,
+            #"{"type":"user","timestamp":"\#(iso(2))","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"c1","content":"Task #1 created successfully: Write the parser"}]}}"#,
+            #"{"type":"assistant","timestamp":"\#(iso(3))","message":{"content":[{"type":"tool_use","id":"c2","name":"TaskUpdate","input":{"taskId":"1","status":"in_progress"}}]}}"#,
+            #"{"type":"system","subtype":"away_summary","timestamp":"\#(iso(4))","content":"The parser is half done."}"#,
+        ])
+        let d = t.card()
+        #expect(d.task == "/build ~/Downloads/spec.pdf")
+        #expect(d.plan == [PlanItem(id: "1", text: "Write the parser", status: .active)])
+        #expect(d.recap == "The parser is half done.")
+    }
+
+    @Test func codexConversationAndPlan() {
+        var t = Tracker(provider: .codex)
+        t.feed(CodexParser(), [
+            #"{"timestamp":"\#(iso(0))","type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","content":[{"type":"text","text":"Make the sync retry with backoff"}]}}}"#,
+            #"{"timestamp":"\#(iso(1))","type":"response_item","payload":{"type":"reasoning","summary":[{"type":"summary_text","text":"**Planning the retry**\n\nIt needs jitter so clients don't stampede."}]}}"#,
+            #"{"timestamp":"\#(iso(2))","type":"response_item","payload":{"type":"function_call","name":"update_plan","call_id":"p1","arguments":"{\"plan\":[{\"step\":\"Read sync.rs\",\"status\":\"completed\"},{\"step\":\"Add backoff\",\"status\":\"in_progress\"}]}"}}"#,
+            #"{"timestamp":"\#(iso(3))","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<environment_context>x</environment_context>"}]}}"#,
+        ])
+        let d = t.card()
+        #expect(d.task == "Make the sync retry with backoff")
+        #expect(d.thought == "Planning the retry. It needs jitter so clients don't stampede.")
+        #expect(d.thoughtKind == "reasoning")
+        #expect(d.plan.map(\.text) == ["Read sync.rs", "Add backoff"])
+        #expect(d.plan.map(\.status) == [.done, .active])
+    }
+
+    @Test func copilotThoughtsIntentsAndSources() {
+        var t = Tracker(provider: .copilot)
+        t.feed(CopilotParser(), [
+            #"{"type":"user.message","timestamp":"\#(iso(0))","data":{"content":"Fix the flaky login test [image: copilot-image-3a1206.png] please"}}"#,
+            #"{"type":"user.message","timestamp":"\#(iso(1))","data":{"content":"Background agent finished","source":"agent-123"}}"#,
+            #"{"type":"assistant.message","timestamp":"\#(iso(2))","data":{"content":"Checking the test first.","reasoningText":"The test races the session cookie.","toolRequests":[{"toolCallId":"b1","name":"bash","intentionSummary":"Run the login test 20 times"},{"toolCallId":"v1","name":"view","intentionSummary":"view the file at /Users/me/app/login.ts."}]}}"#,
+            #"{"type":"tool.execution_start","timestamp":"\#(iso(3))","data":{"toolCallId":"v1","toolName":"view","arguments":{"path":"/Users/me/app/login.ts"}}}"#,
+            #"{"type":"tool.execution_start","timestamp":"\#(iso(4))","data":{"toolCallId":"b1","toolName":"bash","arguments":{"command":"npm test -- login"}}}"#,
+            #"{"type":"user.message","timestamp":"\#(iso(5))","data":{"content":"continue"}}"#,
+        ])
+        let d = t.card()
+        #expect(d.task == "Fix the flaky login test [image] please")
+        #expect(d.followUp == "continue")
+        #expect(d.thought == "The test races the session cookie.")
+        #expect(d.thoughtKind == "reasoning")
+        #expect(d.steps.map(\.text) == ["running npm test", "reading login.ts"])
+        #expect(d.steps.map(\.intent) == ["Run the login test 20 times", nil])
+    }
+
+    @Test func copilotTodosTable() {
+        let q = """
+        INSERT INTO todos (id, title, description, status) VALUES ('a', 'Write the parser', 'it''s big; really', 'done'), ('b', 'Test it', NULL, 'in_progress'), ('c', 'Ship it', 'x', 'pending');
+        UPDATE todos SET status = 'done' WHERE id IN ('b', 'c'); DELETE FROM todos WHERE id = 'a';
+        UPDATE todos SET status='in_progress' WHERE status = 'pending'
+        """
+        var j = Journal()
+        for n in TodoSQL.notes(q) { j.apply(n, at: at(0)) }
+        #expect(j.plan == [PlanItem(id: "b", text: "Test it", status: .done), PlanItem(id: "c", text: "Ship it", status: .done)])
+    }
+
+    @Test func liveChangesLandOnThePlanFoundFurtherBack() {
+        var prefix = Journal()
+        prefix.apply(.request("Build the whole thing from the spec"), at: at(0))
+        prefix.apply(.planItem(id: "a", text: "Read the spec", status: .active), at: at(1))
+        prefix.apply(.planItem(id: "b", text: "Build it", status: .pending), at: at(1))
+        var live = Journal()
+        live.apply(.planItem(id: "a", text: nil, status: .done), at: at(5))
+        live.apply(.planItem(id: "b", text: nil, status: .active), at: at(6))
+        live.apply(.request("go on"), at: at(7))
+        let d = live.merged(over: prefix).detail(id: "x")
+        #expect(d.task == "Build the whole thing from the spec")
+        #expect(d.followUp == "go on")
+        #expect(d.plan.map(\.status) == [.done, .active])
+    }
+
+    @Test func briefFromTheLog() {
+        var v = AgentView(id: "x", provider: .claude, project: "p", path: nil, phase: .working, kind: .typing,
+                          activity: "editing cart.tsx", activityPlain: "editing a file", reason: nil,
+                          phaseSince: 0, workingSince: 0, tasksDone: 0, hat: nil)
+        var d = AgentDetail(id: "x")
+        d.plan = [PlanItem(id: "1", text: "Read the cart", status: .done), PlanItem(id: "2", text: "apply the code before tax", status: .active)]
+        #expect(Brief.compose(v, d) == "On step 2 of 2: Apply the code before tax. Right now it's editing cart.tsx.")
+        v.phase = .needsYou
+        v.reason = .permission
+        v.activity = "run git push"
+        #expect(Brief.compose(v, d) == "It's waiting for your OK to run git push.")
+    }
+
+    @Test func cleanClipsAtAWord() {
+        #expect(Clean.text("## Plan\n- one\n- two", max: 100) == "Plan one two")
+        #expect(Clean.text("alpha beta gamma delta", max: 12) == "alpha beta…")
+        #expect(Clean.text("   ", max: 10) == nil)
+    }
+}
+
+@Suite struct ModelLines {
+    @Test func neverClaimsTheAgentNeedsYouWhenItDoesnt() {
+        #expect(!ModelLine.plausible("It's running the tests and needs your OK to push.", .working))
+        #expect(!ModelLine.plausible("It's waiting for you to review the page.", .working))
+        #expect(ModelLine.plausible("It's waiting for your OK to run git push.", .needsYou))
+        #expect(ModelLine.plausible("It's editing preview.ts to drop the overlay.", .working))
+    }
+
+    @Test func composesDoingAndAUsefulReason() {
+        #expect(ModelLine.compose(doing: "Editing preview.ts", why: "to find where the overlay is drawn.") == "It's editing preview.ts to find where the overlay is drawn.")
+        // A reason that repeats the doing, or the agent talking to itself, is dropped.
+        #expect(ModelLine.compose(doing: "verifying the Vercel URL serves the revision", why: "to verify the Vercel URL serves the revision") == "It's verifying the Vercel URL serves the revision.")
+        #expect(ModelLine.compose(doing: "wiring the card into the site", why: "to fix it, I'll only query the model") == "It's wiring the card into the site.")
+    }
+
+    @Test func rejectsEchoesAndFragments() {
+        #expect(ModelLine.compose(doing: "using fetch copilot cli d…", why: "to find a skill") == nil)
+        #expect(ModelLine.compose(doing: "busy working on its own", why: "to be busy") == nil)
+        #expect(ModelLine.compose(doing: "I'm checking the corners", why: "") == nil)
+        #expect(ModelLine.tidy("I'm sorry, but I cannot assist with that request.") == nil)
+    }
+}
+
+@Suite struct CopilotTodoStatements {
+    func plan(_ sql: String...) -> [PlanItem] {
+        var j = Journal()
+        for q in sql { for n in TodoSQL.notes(q) { j.apply(n, at: at(0)) } }
+        return j.plan
+    }
+
+    @Test func clearingAndBulkUpdates() {
+        let insert = "INSERT INTO todos (id, title, status) VALUES ('a', 'Read', 'done'), ('b', 'Build', 'in_progress'), ('c', 'Ship', 'pending')"
+        #expect(plan(insert, "DELETE FROM todos").isEmpty)
+        #expect(plan(insert, "UPDATE todos SET status = 'done' WHERE status != 'done'").allSatisfy { $0.status == .done })
+        #expect(plan(insert, "UPDATE todos SET status='done'").allSatisfy { $0.status == .done })
+        #expect(plan(insert, "DELETE FROM todos WHERE status = 'done'").map(\.id) == ["b", "c"])
+    }
+
+    @Test func whereInsideQuotesAndCallsInValues() {
+        let insert = "INSERT INTO todos (id, title, status, created_at) VALUES ('a', 'Read', 'pending', datetime('now')), ('b', 'Build', 'pending', datetime('now'))"
+        #expect(plan(insert).map(\.id) == ["a", "b"])
+        let p = plan(insert, "UPDATE todos SET description = 'Fixed where the panel was', status = 'done' WHERE id = 'a'")
+        #expect(p.first?.status == .done)
+        #expect(p.last?.status == .pending)
+    }
+
+    @Test func aNewTaskRetiresAFinishedPlanFoundFurtherBack() {
+        var prefix = Journal()
+        prefix.apply(.request("Build the storefront from the spec"), at: at(0))
+        prefix.apply(.plan([PlanItem(id: "a", text: "Read the spec", status: .done)]), at: at(1))
+        prefix.apply(.intent(call: nil, "Shipping the storefront"), at: at(2))
+        var live = Journal()
+        live.apply(.request("Now add dark mode to the settings page"), at: at(10))
+        let d = live.merged(over: prefix).detail(id: "x")
+        #expect(d.task == "Now add dark mode to the settings page")
+        #expect(d.plan.isEmpty)
+        #expect(d.intent == nil)
+    }
+}

@@ -10,6 +10,8 @@ public final class LogTail {
     private var offset: UInt64 = 0
     private var partial = Data()
     private var started = false
+    /// Where the first read began. Everything before it was skipped.
+    public private(set) var startOffset: UInt64 = 0
 
     public init(url: URL, window: Int = 1 << 20) {
         self.url = url
@@ -34,6 +36,7 @@ public final class LogTail {
             partial.removeAll()
             dropFirst = !started && size > UInt64(window)
             offset = dropFirst ? size - UInt64(window) : 0
+            startOffset = offset
             started = true
         } else if size < offset {
             partial.removeAll()
@@ -70,6 +73,38 @@ public final class LogTail {
             handle = nil
             return []
         }
+    }
+
+    /// Complete lines in `[from, to)` that contain any of `markers`, oldest
+    /// first. Reads in chunks so a large range never sits in memory whole.
+    public static func lines(_ url: URL, from: UInt64, to: UInt64, markers: [Data]) -> [Data] {
+        guard to > from, let h = try? FileHandle(forReadingFrom: url) else { return [] }
+        defer { try? h.close() }
+        var out: [Data] = []
+        var carry = Data()
+        var pos = from
+        var first = from > 0
+        do {
+            try h.seek(toOffset: from)
+            while pos < to {
+                guard let chunk = try h.read(upToCount: Int(min(4 << 20, to - pos))), !chunk.isEmpty else { break }
+                pos += UInt64(chunk.count)
+                var buf = carry
+                buf.append(chunk)
+                var start = buf.startIndex
+                while let nl = buf[start...].firstIndex(of: 0x0A) {
+                    let line = buf[start..<nl]
+                    if first {
+                        first = false
+                    } else if markers.contains(where: { line.range(of: $0) != nil }) {
+                        out.append(Data(line))
+                    }
+                    start = buf.index(after: nl)
+                }
+                carry = buf.subdata(in: start..<buf.endIndex)
+            }
+        } catch {}
+        return out
     }
 
     /// The first line of a file, for headers like Codex's `session_meta`.

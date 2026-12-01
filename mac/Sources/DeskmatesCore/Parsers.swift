@@ -71,6 +71,11 @@ public struct ClaudeParser: LogParser {
     }
 
     public func parse(_ o: [String: Any]) -> [Stamped] {
+        // Claude writes the session's title without a timestamp.
+        if (o["type"] as? String) == "ai-title" {
+            guard let t = (o["aiTitle"] as? String).flatMap({ Clean.text($0, max: 80) }) else { return [] }
+            return [Stamped(Stamp.parse(o["timestamp"]) ?? .distantPast, .note(.title(t)))]
+        }
         guard let at = Stamp.parse(o["timestamp"]) else { return [] }
         var out: [Stamped] = []
         if let cwd = o["cwd"] as? String { out.append(Stamped(at, .cwd(cwd))) }
@@ -79,21 +84,31 @@ public struct ClaudeParser: LogParser {
         case "permission-mode":
             out.append(Stamped(at, .permissionMode(bypass: (o["permissionMode"] as? String) == "bypassPermissions")))
         case "system":
-            if (o["subtype"] as? String) == "turn_duration" { out.append(Stamped(at, .turnEnd(aborted: false))) }
+            switch o["subtype"] as? String {
+            case "turn_duration": out.append(Stamped(at, .turnEnd(aborted: false)))
+            case "away_summary":
+                if let t = (o["content"] as? String).flatMap({ Clean.text($0, max: 420) }) { out.append(Stamped(at, .note(.recap(t)))) }
+            default: break
+            }
         case "user":
             if (o["isMeta"] as? Bool) == true { break }
             let content = o[path: "message", "content"]
+            // The summary Claude writes after compacting reads as a prompt but isn't one.
+            let typed = (o["isCompactSummary"] as? Bool) != true
             if let text = content as? String {
                 out.append(Stamped(at, Self.userText(text)))
+                if typed, let r = Self.request(text) { out.append(Stamped(at, .note(.request(r)))) }
             } else if let items = content as? [[String: Any]] {
                 var prompted = false
                 for item in items {
                     switch item["type"] as? String {
                     case "tool_result":
                         if let id = item["tool_use_id"] as? String { out.append(Stamped(at, .toolEnd(id: id))) }
+                        if let task = Self.createdTask(item["content"]) { out.append(Stamped(at, .note(task))) }
                     case "text":
                         if !prompted, let t = item["text"] as? String {
                             out.append(Stamped(at, Self.userText(t)))
+                            if typed, let r = Self.request(t) { out.append(Stamped(at, .note(.request(r)))) }
                             prompted = true
                         }
                     case "image":
@@ -113,6 +128,14 @@ public struct ClaudeParser: LogParser {
                     out.append(Stamped(at, .toolStart(id: id, act)))
                     if let t = Self.touched(name, input) { out.append(Stamped(at, .touched(t))) }
                     if name == "AskUserQuestion" { out.append(Stamped(at, .needs(.question, nil, id: id))) }
+                    for n in Self.planNotes(name, input) { out.append(Stamped(at, .note(n))) }
+                case "thinking":
+                    out.append(Stamped(at, .progress))
+                    // Newer models keep only a signature here; the text is empty.
+                    if let t = (item["thinking"] as? String).flatMap({ Clean.text($0, max: 600) }) { out.append(Stamped(at, .note(.thought(t)))) }
+                case "text":
+                    out.append(Stamped(at, .progress))
+                    if let t = (item["text"] as? String).flatMap({ Clean.text($0, max: 600) }) { out.append(Stamped(at, .note(.said(t)))) }
                 default:
                     out.append(Stamped(at, .progress))
                 }
@@ -126,6 +149,47 @@ public struct ClaudeParser: LogParser {
         if text.hasPrefix("[Request interrupted") { return .turnEnd(aborted: true) }
         if text.hasPrefix("<local-command") || text.hasPrefix("<command-name>/clear") { return .progress }
         return .prompt
+    }
+
+    /// A slash command is logged as tags; "/build spec.pdf" reads as the request.
+    static func request(_ text: String) -> String? {
+        if text.contains("<command-name>") {
+            guard let name = CodexParser.firstMatch(#"<command-name>([^<]*)</command-name>"#, in: text) else { return nil }
+            let args = CodexParser.firstMatch(#"<command-args>([^<]*)</command-args>"#, in: text) ?? ""
+            if args.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return nil }
+            return Clean.text("\(name) \(args)", max: 420)
+        }
+        return Clean.request(text)
+    }
+
+    static func planNotes(_ name: String, _ input: [String: Any]) -> [Note] {
+        switch name {
+        case "TodoWrite":
+            guard let todos = input["todos"] as? [[String: Any]] else { return [] }
+            let items = todos.enumerated().compactMap { i, t -> PlanItem? in
+                guard let text = (t["content"] as? String).flatMap({ Clean.text($0, max: 140) }) else { return nil }
+                return PlanItem(id: t["id"] as? String ?? "\(i)", text: text, status: PlanStatus(log: t["status"] as? String ?? ""))
+            }
+            return [.plan(items)]
+        case "TaskUpdate":
+            guard let id = (input["taskId"] as? String) ?? (input["taskId"] as? NSNumber)?.stringValue else { return [] }
+            let status = input["status"] as? String
+            if status == "deleted" { return [.planRemove(id: id)] }
+            let subject = (input["subject"] as? String).flatMap { Clean.text($0, max: 140) }
+            return [.planItem(id: id, text: subject, status: status.map(PlanStatus.init(log:)))]
+        default:
+            return []
+        }
+    }
+
+    /// TaskCreate's id only appears in its result: "Task #3 created successfully: Run the tests".
+    static func createdTask(_ content: Any?) -> Note? {
+        let text = (content as? String) ?? (content as? [[String: Any]])?.compactMap { $0["text"] as? String }.joined(separator: "\n")
+        guard let text, text.hasPrefix("Task #"),
+              let id = CodexParser.firstMatch(#"^Task #(\S+) created successfully"#, in: text)
+        else { return nil }
+        let subject = CodexParser.firstMatch(#"created successfully:\s*(.+)"#, in: text).flatMap { Clean.text($0, max: 140) }
+        return .planItem(id: id, text: subject ?? "Task \(id)", status: .pending)
     }
 }
 
@@ -282,10 +346,19 @@ public struct CodexParser: LogParser {
             case "task_started": return [Stamped(at, .prompt)]
             case "task_complete": return [Stamped(at, .turnEnd(aborted: false))]
             case "turn_aborted": return [Stamped(at, .turnEnd(aborted: true))]
+            // Older Codex versions log the conversation as events.
+            case "user_message":
+                return [Stamped(at, .progress)] + Self.note(at, (p["message"] as? String).flatMap(Clean.request).map(Note.request))
+            case "agent_message":
+                return [Stamped(at, .progress)] + Self.note(at, (p["message"] as? String).flatMap { Clean.text($0, max: 600) }.map(Note.said))
+            case "agent_reasoning":
+                return [Stamped(at, .progress)] + Self.note(at, (p["text"] as? String).flatMap { Clean.text($0, max: 600) }.map(Note.thought))
             case "item_completed":
                 guard let item = p["item"] as? [String: Any] else { return [Stamped(at, .progress)] }
                 switch item["type"] as? String {
-                case "UserMessage": return [Stamped(at, .resolved(id: nil))]
+                case "UserMessage":
+                    let text = (item["content"] as? [[String: Any]])?.compactMap { $0["text"] as? String }.joined(separator: "\n")
+                    return [Stamped(at, .resolved(id: nil))] + Self.note(at, text.flatMap(Clean.request).map(Note.request))
                 case "SubAgentActivity":
                     let id = item["agent_thread_id"] as? String ?? item["id"] as? String ?? "?"
                     switch item["kind"] as? String {
@@ -307,6 +380,13 @@ public struct CodexParser: LogParser {
                 let act = Self.describe(name: name, namespace: p["namespace"] as? String, args: args, raw: raw)
                 var out = [Stamped(at, .toolStart(id: id, act))]
                 if let t = Self.touched(name: name, args: args, raw: raw) { out.append(Stamped(at, .touched(t))) }
+                if name == "update_plan", let steps = args["plan"] as? [[String: Any]] {
+                    let items = steps.enumerated().compactMap { i, s -> PlanItem? in
+                        guard let text = (s["step"] as? String).flatMap({ Clean.text($0, max: 140) }) else { return nil }
+                        return PlanItem(id: "\(i)", text: text, status: PlanStatus(log: s["status"] as? String ?? ""))
+                    }
+                    out.append(Stamped(at, .note(.plan(items))))
+                }
                 if name.hasPrefix("request_user_input") {
                     // The async form returns at once and the question stays open
                     // until the user replies, so it is not tied to the call id.
@@ -316,12 +396,24 @@ public struct CodexParser: LogParser {
             case "function_call_output", "custom_tool_call_output", "local_shell_call_output":
                 guard let id = p["call_id"] as? String else { return [] }
                 return [Stamped(at, .toolEnd(id: id))]
+            case "message":
+                guard (p["role"] as? String) == "assistant" else { return [Stamped(at, .progress)] }
+                let text = (p["content"] as? [[String: Any]])?.compactMap { $0["text"] as? String }.joined(separator: "\n")
+                return [Stamped(at, .progress)] + Self.note(at, text.flatMap { Clean.text($0, max: 600) }.map(Note.said))
+            case "reasoning":
+                // Usually encrypted with an empty summary; some models summarise.
+                let text = (p["summary"] as? [[String: Any]])?.compactMap { $0["text"] as? String }.joined(separator: "\n\n")
+                return [Stamped(at, .progress)] + Self.note(at, text.flatMap { Clean.text($0, max: 600) }.map(Note.thought))
             default:
                 return [Stamped(at, .progress)]
             }
         default:
             return []
         }
+    }
+
+    static func note(_ at: Date, _ n: Note?) -> [Stamped] {
+        n.map { [Stamped(at, .note($0))] } ?? []
     }
 }
 
@@ -347,10 +439,41 @@ public struct CopilotParser: LogParser {
         case "web_search": return Describe.webSearch
         case "task", "read_agent", "write_agent": return Describe.helper
         case "ask_user": return Activity(.thinking, "asking you", "asking you")
+        case "task_complete": return Activity(.thinking, "wrapping up", "wrapping up")
         case "sql", "update_todo", "report_intent", "think": return Describe.planning
         default:
             let tool = name.split(separator: "-").last.map(String.init) ?? name
             return Describe.using(tool)
+        }
+    }
+
+    /// The plan behind Copilot's todos table, its report_intent tool, and a
+    /// checklist-style todo tool where one exists.
+    static func planNotes(_ name: String, _ args: [String: Any]) -> [Note] {
+        switch name {
+        case "sql":
+            guard let q = args["query"] as? String, q.range(of: "todos", options: .caseInsensitive) != nil else { return [] }
+            return TodoSQL.notes(q)
+        case "report_intent":
+            return (args["intent"] as? String).flatMap { Clean.text($0, max: 120) }.map { [.intent(call: nil, $0)] } ?? []
+        case "update_todo", "todo_write", "write_todos":
+            if let list = args["todos"] as? [[String: Any]] {
+                return [.plan(list.enumerated().compactMap { i, t in
+                    guard let text = ((t["content"] ?? t["title"] ?? t["step"]) as? String).flatMap({ Clean.text($0, max: 140) }) else { return nil }
+                    return PlanItem(id: t["id"] as? String ?? "\(i)", text: text, status: PlanStatus(log: t["status"] as? String ?? ""))
+                })]
+            }
+            // A markdown checklist: "- [x] Read the spec".
+            guard let md = (args["todos"] ?? args["content"]) as? String else { return [] }
+            var items: [PlanItem] = []
+            for line in md.split(separator: "\n") {
+                guard let g = TodoSQL.groups(#"^\s*[-*]\s*\[([ xX~>-])\]\s*(.+)$"#, String(line)), let text = Clean.text(g[1], max: 140) else { continue }
+                let status: PlanStatus = g[0].lowercased() == "x" ? .done : (g[0] == " " ? .pending : .active)
+                items.append(PlanItem(id: "\(items.count)", text: text, status: status))
+            }
+            return items.isEmpty ? [] : [.plan(items)]
+        default:
+            return []
         }
     }
 
@@ -389,8 +512,23 @@ public struct CopilotParser: LogParser {
         case "session.start", "session.resume":
             if let cwd = data.string("context", "cwd") { return [Stamped(at, .cwd(cwd))] }
             return []
-        case "user.message", "assistant.turn_start":
+        case "user.message":
+            // Background-agent notices and injected memories are logged as user messages too.
+            let source = data["source"] as? String
+            let typed = source == nil || source == "user"
+            return [Stamped(at, .prompt)] + CodexParser.note(at, typed ? (data["content"] as? String).flatMap(Clean.request).map(Note.request) : nil)
+        case "assistant.turn_start":
             return [Stamped(at, .prompt)]
+        case "assistant.message":
+            var out = [Stamped(at, .progress)]
+            if let t = (data["reasoningText"] as? String).flatMap({ Clean.text($0, max: 600) }) { out.append(Stamped(at, .note(.thought(t)))) }
+            if let t = (data["content"] as? String).flatMap({ Clean.text($0, max: 600) }) { out.append(Stamped(at, .note(.said(t)))) }
+            for r in data["toolRequests"] as? [[String: Any]] ?? [] where (r["name"] as? String) != "task_complete" {
+                if let id = r["toolCallId"] as? String, let i = (r["intentionSummary"] as? String).flatMap(Clean.intent) {
+                    out.append(Stamped(at, .note(.intent(call: id, i))))
+                }
+            }
+            return out
         case "assistant.turn_end":
             return [Stamped(at, .softTurnEnd)]
         case "tool.execution_start":
@@ -401,6 +539,7 @@ public struct CopilotParser: LogParser {
             let cd = (args["command"] as? String).flatMap(Describe.cdTarget)
             if let t = cd ?? args["path"] as? String ?? args["file_path"] as? String { out.append(Stamped(at, .touched(t))) }
             if name == "ask_user" { out.append(Stamped(at, .needs(.question, nil, id: id))) }
+            for n in Self.planNotes(name, args) { out.append(Stamped(at, .note(n))) }
             return out
         case "tool.execution_complete":
             guard let id = data["toolCallId"] as? String else { return [] }

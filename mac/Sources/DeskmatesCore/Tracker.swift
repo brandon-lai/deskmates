@@ -74,6 +74,7 @@ public struct Tracker: Sendable {
     var status: ClaudeStatus?
     var statusNeed: Need?
     var statusIdleAt: Date?
+    public private(set) var journal = Journal()
 
     /// The last moment anything happened in this session.
     public var lastActive: Date? { [lastEvent, turnEnd].compactMap { $0 }.max() }
@@ -91,6 +92,11 @@ public struct Tracker: Sendable {
 
     public mutating func apply(_ s: Stamped) {
         let at = s.at
+        // Notes only feed the card. Some (Claude's ai-title) carry no time at all.
+        if case .note(let n) = s.event {
+            journal.apply(n, at: at)
+            return
+        }
         tick(at)
         if firstEvent == nil { firstEvent = at }
         if case .cwd = s.event {} else if case .touched = s.event {} else { lastEvent = max(lastEvent ?? at, at) }
@@ -115,7 +121,10 @@ public struct Tracker: Sendable {
             startTurn(at)
             pending.removeAll { $0.id == id }
             pending.append(Pending(id: id, activity: act, at: at))
-            if let act { lastActivity = act }
+            if let act {
+                lastActivity = act
+                journal.started(id, act, at: at)
+            }
         case .toolEnd(let id):
             if pending.contains(where: { $0.id == id }) {
                 lastToolEnd = at
@@ -139,7 +148,14 @@ public struct Tracker: Sendable {
             subagents.insert(id)
         case .subagentEnd(let id):
             subagents.remove(id)
+        case .note:
+            break
         }
+    }
+
+    /// What the card shows, beyond what the robot acts out.
+    public func detail(id: String) -> AgentDetail {
+        journal.detail(id: id)
     }
 
     /// Claude Code's `~/.claude/sessions/<pid>.json`. Applied only when it changes.

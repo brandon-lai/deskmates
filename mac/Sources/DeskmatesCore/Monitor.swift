@@ -28,6 +28,7 @@ struct Found {
     var cwd: String?
     var status: URL?
     var pid: pid_t?
+    var title: String?
 }
 
 /// Watches every agent's logs and publishes one `AgentView` per live session.
@@ -45,7 +46,12 @@ public final class Monitor {
         var cwd: String?
         /// The repo this session has been working in, once known.
         var root: String?
+        /// A name the agent keeps outside its log (Copilot's workspace.yaml).
+        var title: String?
         var tracker: Tracker
+        /// Notes folded from the part of the log before the tail started.
+        var prefix: Journal?
+        var backfilling = false
 
         init(_ f: Found, order: Int) {
             id = f.id
@@ -56,6 +62,7 @@ public final class Monitor {
             status = f.status
             pid = f.pid
             cwd = f.cwd
+            title = f.title
             tracker = Monitor.makeTracker(f.provider)
         }
     }
@@ -147,7 +154,54 @@ public final class Monitor {
         }
     }
 
-    static func parse(_ p: Provider, _ o: [String: Any]) -> [Stamped] {
+    /// What the card shows for one agent, or nil once it has left the shelf.
+    /// The first call for a long log also starts reading back past where the
+    /// tail began, for the request and plan; later calls include what it found.
+    public func detail(_ id: String) -> AgentDetail? {
+        guard let s = sessions[id] else { return nil }
+        if s.prefix == nil, !s.backfilling, let tail = s.tail, tail.startOffset > 0 { backfill(s, tail) }
+        var j = s.tracker.journal
+        if let p = s.prefix { j = j.merged(over: p) }
+        var d = j.detail(id: id)
+        if d.title == nil { d.title = s.title }
+        return d
+    }
+
+    /// How far back before the tail a card looks.
+    nonisolated static let backfillSpan: UInt64 = 48 << 20
+
+    nonisolated static func markers(_ p: Provider) -> [Data] {
+        let m: [String]
+        switch p {
+        case .claude: m = [#""role":"user","content":""#, #""role":"user","content":[{"type":"text""#, "ai-title", "away_summary", "TodoWrite", "TaskUpdate", "Task #"]
+        case .codex: m = [#""UserMessage""#, #""user_message""#, "update_plan"]
+        case .copilot: m = [#""user.message""#, "todos", "report_intent"]
+        }
+        return m.map { Data($0.utf8) }
+    }
+
+    func backfill(_ s: Session, _ tail: LogTail) {
+        s.backfilling = true
+        let url = tail.url, end = tail.startOffset, provider = s.provider, key = s.key, id = s.id
+        Task.detached(priority: .utility) {
+            let from = end > Monitor.backfillSpan ? end - Monitor.backfillSpan : 0
+            var j = Journal()
+            for line in LogTail.lines(url, from: from, to: end, markers: Monitor.markers(provider)) {
+                guard let o = decodeLine(line) else { continue }
+                for e in Monitor.parse(provider, o) {
+                    if case .note(let n) = e.event { j.apply(n, at: e.at) }
+                }
+            }
+            let found = j
+            await MainActor.run { [weak self] in
+                guard let self, let s = self.sessions[id], s.key == key else { return }
+                s.prefix = found
+                s.backfilling = false
+            }
+        }
+    }
+
+    nonisolated static func parse(_ p: Provider, _ o: [String: Any]) -> [Stamped] {
         switch p {
         case .claude: ClaudeParser().parse(o)
         case .codex: CodexParser().parse(o)
@@ -245,12 +299,17 @@ public final class Monitor {
                     s.key = f.key
                     s.tail = f.log.map { LogTail(url: $0) }
                     s.tracker = Monitor.makeTracker(f.provider)
+                    s.prefix = nil
+                    s.backfilling = false
                 } else if s.tail?.url != f.log {
                     s.tail = f.log.map { LogTail(url: $0) }
+                    s.prefix = nil
+                    s.backfilling = false
                 }
                 s.status = f.status
                 s.pid = f.pid
                 if f.cwd != nil { s.cwd = f.cwd }
+                if f.title != nil { s.title = f.title }
             } else {
                 sessions[f.id] = Session(f, order: nextOrder)
                 nextOrder += 1
@@ -373,20 +432,26 @@ public final class Monitor {
             }
             guard let pid = pids.first(where: Processes.alive) else { continue }
             let id = dir.lastPathComponent
+            let ws = workspace(dir.appending(path: "workspace.yaml"))
             out.append(Found(id: "copilot-\(id)", provider: .copilot, key: id,
                              log: dir.appending(path: "events.jsonl"),
-                             cwd: workspaceCwd(dir.appending(path: "workspace.yaml")), pid: pid))
+                             cwd: ws["cwd"], pid: pid, title: ws["name"].flatMap { Clean.text($0, max: 80) }))
         }
         return out
     }
 
-    func workspaceCwd(_ url: URL) -> String? {
-        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
-        for line in text.split(separator: "\n") where line.hasPrefix("cwd:") {
-            var v = line.dropFirst(4).trimmingCharacters(in: .whitespaces)
+    /// The top-level `key: value` lines of Copilot's workspace.yaml.
+    func workspace(_ url: URL) -> [String: String] {
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return [:] }
+        var out: [String: String] = [:]
+        for line in text.split(separator: "\n") {
+            guard let first = line.first, !first.isWhitespace, let colon = line.firstIndex(of: ":") else { continue }
+            let key = String(line[..<colon])
+            guard key == "cwd" || key == "name" else { continue }
+            var v = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
             if v.count >= 2, let q = v.first, q == "\"" || q == "'", v.last == q { v = String(v.dropFirst().dropLast()) }
-            return v
+            if !v.isEmpty { out[key] = v }
         }
-        return nil
+        return out
     }
 }
