@@ -9,11 +9,9 @@ import { createDemo, type Demo } from "@/scene/demo"
 import type { AgentDetail, AgentView } from "@/scene/types"
 import { AgentCardDialog } from "@/components/agent-card-dialog"
 import { Button, buttonVariants } from "@/components/ui/button"
-import { GitHubMark } from "@/components/github-mark"
-import { cn } from "@/lib/utils"
 import { Clouds, Stars } from "@/components/sky"
 import { useFittedShelf } from "@/components/use-fitted-shelf"
-import { DOWNLOAD_URL, REPO_URL } from "@/lib/site"
+import { DOWNLOAD_URL } from "@/lib/site"
 
 const MAX_AGENTS = 6
 
@@ -116,16 +114,6 @@ export function Hero() {
           <Image src="/deskmates.svg" alt="" width={36} height={36} priority />
           <span>deskmates</span>
         </Link>
-        <a
-          href={REPO_URL}
-          className={cn(
-            buttonVariants({ variant: "ghost" }),
-            "text-(color:--stage-ink) hover:bg-(--stage-hover-fill)"
-          )}
-        >
-          <GitHubMark />
-          GitHub
-        </a>
       </header>
 
       <div className="mt-12 max-w-[46rem] sm:mt-16 lg:mt-12">
@@ -139,13 +127,6 @@ export function Hero() {
           <a href={DOWNLOAD_URL} className={buttonVariants({ size: "lg" })}>
             <Download aria-hidden="true" />
             Download for Mac
-          </a>
-          <a
-            href={REPO_URL}
-            className={buttonVariants({ size: "lg", variant: "secondary" })}
-          >
-            <GitHubMark />
-            Source on GitHub
           </a>
         </div>
         <p className="hero-meta">

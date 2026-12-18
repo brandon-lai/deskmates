@@ -1,9 +1,8 @@
 import { Hero } from "@/components/hero"
 import { StatePicker } from "@/components/state-picker"
 import { DesktopCorner } from "@/components/desktop-corner"
-import { GitHubMark } from "@/components/github-mark"
 import { buttonVariants } from "@/components/ui/button"
-import { DOWNLOAD_URL, REPO_URL } from "@/lib/site"
+import { DOWNLOAD_URL } from "@/lib/site"
 
 const LOGS = [
   { who: "Claude Code", paths: ["~/.claude/projects", "~/.claude/sessions"] },
@@ -158,15 +157,6 @@ export default function Home() {
                   </p>
                 </li>
               </ol>
-              <div className="grid gap-3">
-                <h3>Or build it yourself</h3>
-                <p className="text-muted-foreground">
-                  You&rsquo;ll need Node 20 or later and Xcode 16 or later.
-                </p>
-                <pre className="command" tabIndex={0}>
-                  <code>{`git clone ${REPO_URL}\ncd deskmates && npm install\nmac/scripts/bundle.sh`}</code>
-                </pre>
-              </div>
             </div>
           </section>
         </div>
@@ -178,10 +168,6 @@ export default function Home() {
             MIT license. The robots were first drawn for{" "}
             <a href="https://brandon-lai.github.io">brandon-lai.github.io</a>.
           </p>
-          <a href={REPO_URL} className={buttonVariants({ variant: "ghost" })}>
-            <GitHubMark />
-            brandon-lai/deskmates
-          </a>
         </div>
       </footer>
     </>
